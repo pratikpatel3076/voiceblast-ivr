@@ -1,29 +1,16 @@
 const mongoose = require("mongoose");
 
-const SIP_CAUSES = {
-  answered:  "200 OK",
-  busy:      "486 Busy Here",
-  no_answer: "480 No Answer",
-  failed:    "408 Request Timeout",
-};
-
 const callLogSchema = new mongoose.Schema({
   phone:      { type: String, required: true },
   status:     { type: String, enum: ["initiated","answered","busy","no_answer","failed"], default: "initiated" },
   twilioSid:  { type: String },
   duration:   { type: Number, default: 0 },
-  retries:    { type: Number, default: 0 },
-  sipCause:   { type: String },
-  calledAt:   { type: Date, default: Date.now },
-  updatedAt:  { type: Date },
+  calledAt:     { type: Date, default: Date.now },
+  updatedAt:    { type: Date },
+  sentiment:    { type: String, enum: ["positive","negative","neutral","no_response"], default: null },
+  transcript:   { type: String, default: null },
+  recordingUrl: { type: String, default: null },
 });
-
-callLogSchema.methods.setStatus = function (status, duration = 0) {
-  this.status = status;
-  this.duration = duration;
-  this.sipCause = SIP_CAUSES[status] || undefined;
-  this.updatedAt = new Date();
-};
 
 const campaignSchema = new mongoose.Schema({
   userId:        { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
@@ -33,8 +20,6 @@ const campaignSchema = new mongoose.Schema({
   totalContacts: { type: Number, default: 0 },
   creditsUsed:   { type: Number, default: 0 },
   status:        { type: String, enum: ["queued","running","completed","cancelled"], default: "queued" },
-  paused:        { type: Boolean, default: false },
-  speed:         { type: Number, default: 1 },
   mode:          { type: String, enum: ["simulation","real"], default: "simulation" },
   callLogs:      [callLogSchema],
   launchedAt:    { type: Date },
@@ -43,7 +28,7 @@ const campaignSchema = new mongoose.Schema({
 
 // Virtual stats
 campaignSchema.virtual("stats").get(function () {
-  const logs = this.callLogs || [];
+  const logs = this.callLogs;
   const total = logs.length;
   const answered  = logs.filter(l => l.status === "answered").length;
   const busy      = logs.filter(l => l.status === "busy").length;

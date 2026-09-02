@@ -2,16 +2,77 @@ const router   = require("express").Router();
 const auth     = require("../middleware/auth");
 const Campaign = require("../models/Campaign");
 const User     = require("../models/User");
-const { launchCampaign, settleCampaign, instantComplete } = require("../services/callingService");
+const { launchCampaign } = require("../services/callingService");
 const { parse } = require("csv-parse/sync");
 
-// ── TwiML endpoint (public — Twilio fetches this) ─────────────────────────
+// ── Sentiment classifier ──────────────────────────────────────────────────
+const POSITIVE_KEYWORDS = [
+  "yes","haan","ha","interested","interest","theek","okay","ok","sure",
+  "bilkul","chahiye","batao","details","send","call back","callback","zaroor",
+  "accha","bolo","sunna","sunraha","sunrahi","agree","approved","good"
+];
+const NEGATIVE_KEYWORDS = [
+  "no","nahi","na","nope","not interested","remove","stop","don't call",
+  "mat karo","band karo","busy","later","baad mein","nahi chahiye",
+  "disturb","spam","block","wrong number","galat"
+];
+
+function classifySentiment(transcript) {
+  if (!transcript) return "no_response";
+  const t = transcript.toLowerCase();
+  const posScore = POSITIVE_KEYWORDS.filter(k => t.includes(k)).length;
+  const negScore = NEGATIVE_KEYWORDS.filter(k => t.includes(k)).length;
+  if (posScore === 0 && negScore === 0) return "neutral";
+  if (negScore > posScore) return "negative";
+  if (posScore > negScore) return "positive";
+  return "neutral";
+}
+
+// ── TwiML endpoint — plays audio THEN records response ────────────────────
 router.get("/twiml", (req, res) => {
-  const audio = req.query.audio || "";
+  const audio      = req.query.audio      || "";
+  const campaignId = req.query.campaignId || "";
+  const logId      = req.query.logId      || "";
+  const base       = process.env.SERVER_URL || "http://localhost:5000";
+
   res.type("text/xml").send(`<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Play>${audio}</Play>
+  <Record maxLength="10"
+          playBeep="false"
+          transcribe="true"
+          transcribeCallback="${base}/api/campaigns/transcription/${campaignId}/${logId}"
+          action="${base}/api/campaigns/recorded/${campaignId}/${logId}" />
 </Response>`);
+});
+
+// ── Recording action webhook (fires immediately when recording ends) ───────
+router.post("/recorded/:campaignId/:logId", async (req, res) => {
+  // Twilio sends RecordingUrl here — we just acknowledge
+  // Actual transcript arrives separately at /transcription
+  res.type("text/xml").send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
+});
+
+// ── Transcription webhook (fires ~30–60s after call ends) ─────────────────
+router.post("/transcription/:campaignId/:logId", async (req, res) => {
+  try {
+    const { TranscriptionText, RecordingUrl } = req.body;
+    const sentiment = classifySentiment(TranscriptionText);
+
+    await Campaign.updateOne(
+      { _id: req.params.campaignId, "callLogs._id": req.params.logId },
+      { $set: {
+          "callLogs.$.transcript":   TranscriptionText || "",
+          "callLogs.$.recordingUrl": RecordingUrl      || "",
+          "callLogs.$.sentiment":    sentiment,
+          "callLogs.$.updatedAt":    new Date(),
+      }}
+    );
+    res.sendStatus(200);
+  } catch (e) {
+    console.error("Transcription webhook error:", e.message);
+    res.sendStatus(500);
+  }
 });
 
 // ── Twilio status webhook ─────────────────────────────────────────────────
@@ -30,16 +91,14 @@ router.post("/webhook/:campaignId/:logId", async (req, res) => {
 
     await Campaign.updateOne(
       { _id: req.params.campaignId, "callLogs._id": req.params.logId },
-      { $set: { "callLogs.$.status": status, "callLogs.$.duration": duration, "callLogs.$.sipCause": { answered:"200 OK", busy:"486 Busy Here", no_answer:"480 No Answer", failed:"408 Request Timeout" }[status], "callLogs.$.updatedAt": new Date() } }
+      { $set: { "callLogs.$.status": status, "callLogs.$.duration": duration, "callLogs.$.updatedAt": new Date() } }
     );
 
     const campaign = await Campaign.findById(req.params.campaignId);
     if (campaign) {
       const remaining = campaign.callLogs.filter(l => l.status === "initiated").length;
-      if (remaining === 0) {
-        await settleCampaign(req.params.campaignId);
+      if (remaining === 0)
         await Campaign.findByIdAndUpdate(req.params.campaignId, { status: "completed", completedAt: new Date() });
-      }
     }
     res.sendStatus(200);
   } catch (e) {
@@ -133,10 +192,11 @@ router.get("/:id/report", auth, async (req, res) => {
     const campaign = await Campaign.findOne({ _id: req.params.id, userId: req.user._id });
     if (!campaign) return res.status(404).json({ error: "Campaign not found" });
 
-    const rows = ["Phone,Status,Duration(s),SIP Cause,Retries,Called At"];
+    const rows = ["Phone,Status,Sentiment,Transcript,Duration(s),Called At"];
     for (const log of campaign.callLogs) {
-      const masked = log.phone.replace(/(\d{2})\d{6}(\d{2})/, "$1XXXXXX$2");
-      rows.push(`${masked},${log.status},${log.duration},${log.sipCause || ""},${log.retries || 0},${log.calledAt?.toISOString() || ""}`);
+      const masked     = log.phone.replace(/(\d{2})\d{6}(\d{2})/, "$1XXXXXX$2");
+      const transcript = (log.transcript || "").replace(/,/g, ";").replace(/\n/g, " ");
+      rows.push(`${masked},${log.status},${log.sentiment || ""},${transcript},${log.duration},${log.calledAt?.toISOString() || ""}`);
     }
 
     res.setHeader("Content-Type", "text/csv");
@@ -153,59 +213,16 @@ router.delete("/:id", auth, async (req, res) => {
     const campaign = await Campaign.findOne({ _id: req.params.id, userId: req.user._id });
     if (!campaign) return res.status(404).json({ error: "Not found" });
 
-    const answered = campaign.callLogs.filter(l => l.status === "answered").length;
-    const refund   = Math.max(0, campaign.totalContacts - answered);
+    const unprocessed = campaign.callLogs.filter(l => l.status === "initiated").length;
+    await Campaign.findByIdAndUpdate(req.params.id, { status: "cancelled" });
+    // Refund unused credits
+    if (unprocessed > 0)
+      await User.findByIdAndUpdate(req.user._id, { $inc: { creditBalance: unprocessed } });
 
-    await Campaign.findByIdAndUpdate(req.params.id, { status: "cancelled", paused: false, creditsUsed: answered });
-    if (refund > 0)
-      await User.findByIdAndUpdate(req.user._id, { $inc: { creditBalance: refund } });
-
-    res.json({ refunded: refund });
+    res.json({ refunded: unprocessed });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
-});
-
-// ── POST /api/campaigns/:id/pause ────────────────────────────────────────
-router.post("/:id/pause", auth, async (req, res) => {
-  try {
-    const c = await Campaign.findOne({ _id: req.params.id, userId: req.user._id });
-    if (!c) return res.status(404).json({ error: "Not found" });
-    await c.updateOne({ paused: true });
-    res.json({ paused: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// ── POST /api/campaigns/:id/resume ───────────────────────────────────────
-router.post("/:id/resume", auth, async (req, res) => {
-  try {
-    const c = await Campaign.findOne({ _id: req.params.id, userId: req.user._id });
-    if (!c) return res.status(404).json({ error: "Not found" });
-    await c.updateOne({ paused: false });
-    res.json({ paused: false });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// ── POST /api/campaigns/:id/speed ────────────────────────────────────────
-router.post("/:id/speed", auth, async (req, res) => {
-  try {
-    const c = await Campaign.findOne({ _id: req.params.id, userId: req.user._id });
-    if (!c) return res.status(404).json({ error: "Not found" });
-    const speed = Math.min(4, Math.max(1, parseInt(req.body.speed) || 1));
-    await c.updateOne({ speed });
-    res.json({ speed });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// ── POST /api/campaigns/:id/instant ──────────────────────────────────────
-router.post("/:id/instant", auth, async (req, res) => {
-  try {
-    const c = await Campaign.findOne({ _id: req.params.id, userId: req.user._id });
-    if (!c) return res.status(404).json({ error: "Not found" });
-    if (c.mode === "real") return res.status(400).json({ error: "Instant complete only works in simulation mode" });
-    await instantComplete(req.params.id);
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 module.exports = router;
