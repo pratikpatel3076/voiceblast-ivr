@@ -17,9 +17,7 @@ export default function NewCampaign() {
   const [launching, setLaunching] = useState(false);
   const [drag, setDrag]         = useState(false);
 
-  const phoneCount       = contacts.split(/[\n,]+/).map(p => p.trim()).filter(p => p.length >= 7).length;
-  const insufficient     = phoneCount > (user.creditBalance || 0);
-  const canLaunch        = name.trim() && audioUrl && phoneCount > 0 && !insufficient;
+  const phoneCount = contacts.split(/[\n,]+/).map(p => p.trim()).filter(p => p.length >= 7).length;
 
   const uploadAudio = async (file) => {
     if (!file) return;
@@ -120,14 +118,8 @@ export default function NewCampaign() {
           />
           <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
             You have <strong style={{ color: "var(--accent)" }}>{user.creditBalance?.toLocaleString("en-IN")}</strong> credits.
-            Credits are reserved upfront and <strong>only answered calls are billed</strong> — the rest are refunded on completion.
+            This campaign will use <strong style={{ color: phoneCount > (user.creditBalance || 0) ? "var(--danger)" : "var(--text)" }}>{phoneCount.toLocaleString("en-IN")}</strong>.
           </div>
-          {insufficient && (
-            <div style={{ marginTop: 12, background: "rgba(239,68,68,.1)", border: "1px solid rgba(239,68,68,.35)", color: "var(--danger)", padding: "10px 14px", borderRadius: "var(--radius-sm)", fontSize: 13, display: "flex", alignItems: "center", gap: 8 }}>
-              <span>⚠️</span>
-              <span>Insufficient credits. {phoneCount.toLocaleString("en-IN")} calls need credits — you have {user.creditBalance?.toLocaleString("en-IN")}. Top up balances or reduce the contact list.</span>
-            </div>
-          )}
         </Card>
 
         {/* Summary + Launch */}
@@ -135,19 +127,16 @@ export default function NewCampaign() {
           <Card style={{ marginBottom: 16, background: "rgba(59,130,246,.05)", borderColor: "rgba(59,130,246,.2)" }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, textAlign: "center" }}>
               <div><div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 2 }}>TOTAL CALLS</div><div style={{ fontSize: 22, fontWeight: 800 }}>{phoneCount.toLocaleString("en-IN")}</div></div>
-              <div><div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 2 }}>CREDITS RESERVED</div><div style={{ fontSize: 22, fontWeight: 800, color: "var(--accent)" }}>{phoneCount.toLocaleString("en-IN")}</div></div>
+              <div><div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 2 }}>CREDITS USED</div><div style={{ fontSize: 22, fontWeight: 800, color: "var(--accent)" }}>{phoneCount.toLocaleString("en-IN")}</div></div>
               <div><div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 2 }}>MODE</div><div style={{ fontSize: 14, fontWeight: 700, color: "var(--warn)", marginTop: 4 }}>🟡 Simulation</div></div>
-            </div>
-            <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 10, textAlign: "center" }}>
-              Billing model: reserve {phoneCount.toLocaleString("en-IN")}, bill only answered calls, refund the rest.
             </div>
           </Card>
         )}
 
         <div style={{ display: "flex", gap: 10 }}>
           <Btn variant="outline" onClick={() => nav("/")} style={{ flex: 1 }}>Cancel</Btn>
-          <Btn onClick={launch} disabled={launching || !canLaunch} style={{ flex: 2, background: "linear-gradient(135deg, #3b82f6, #6366f1)" }}>
-            {launching ? "Launching…" : insufficient ? `Insufficient credits` : `🚀 Launch Campaign (${phoneCount.toLocaleString("en-IN")} calls)`}
+          <Btn onClick={launch} disabled={launching || !name || !audioUrl || phoneCount === 0} style={{ flex: 2, background: "linear-gradient(135deg, #3b82f6, #6366f1)" }}>
+            {launching ? "Launching…" : `🚀 Launch Campaign (${phoneCount.toLocaleString("en-IN")} calls)`}
           </Btn>
         </div>
       </div>

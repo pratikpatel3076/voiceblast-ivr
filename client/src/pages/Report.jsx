@@ -1,24 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
-import { Pause, Play, Zap, Gauge } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../lib/api";
 import { Navbar, StatCard, Card, Btn, StatusBadge } from "../components/UI";
 
 const COLORS = { answered: "#10b981", busy: "#f59e0b", no_answer: "#818cf8", failed: "#ef4444", initiated: "#475569" };
-
-const SIP_CHIP = {
-  answered:  { color: "var(--success)", bg: "rgba(16,185,129,.12)", label: "Answered", code: "200 OK" },
-  busy:      { color: "var(--warn)",     bg: "rgba(245,158,11,.12)", label: "Busy",     code: "486 Busy" },
-  no_answer: { color: "#818cf8",         bg: "rgba(99,102,241,.12)", label: "No Ans",  code: "480 No Ans" },
-  failed:    { color: "var(--danger)",   bg: "rgba(239,68,68,.12)",  label: "Failed",  code: "408 Timeout" },
-  initiated: { color: "#94a3b8",         bg: "rgba(148,163,184,.1)", label: "Dialing", code: "Trying" },
-};
-
-function mask(p) {
-  return (p || "").replace(/(\d{2})\d+(\d{2})/, (_, a, b) => `${a}${"•".repeat(Math.max(4, (p || "").length - 4))}${b}`);
-}
 
 export default function Report() {
   const { id }  = useParams();
@@ -26,9 +13,6 @@ export default function Report() {
   const user    = JSON.parse(localStorage.getItem("user") || "{}");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [busyAction, setBusyAction] = useState("");
-
-  const streamRef = useRef(null);
 
   const fetch = async (silent = false) => {
     try {
@@ -43,33 +27,13 @@ export default function Report() {
 
   useEffect(() => { fetch(); }, [id]);
 
+  // Poll while running
   useEffect(() => {
     if (!data) return;
     if (data.status !== "running" && data.status !== "queued") return;
     const t = setInterval(() => fetch(true), 2000);
     return () => clearInterval(t);
   }, [data?.status]);
-
-  // Auto-scroll the CDR stream to the bottom on new entries.
-  useEffect(() => {
-    if (streamRef.current) streamRef.current.scrollTop = streamRef.current.scrollHeight;
-  }, [data?.callLogs?.length]);
-
-  const act = async (fn, label, silent) => {
-    setBusyAction(label);
-    try { await fn(); if (!silent) toast.success(label); }
-    catch (_) { toast.error("Action failed"); }
-    finally { setBusyAction(""); }
-  };
-
-  const togglePause = () => {
-    if (data.paused) act(() => api.post(`/campaigns/${id}/resume`), "Resumed");
-    else act(() => api.post(`/campaigns/${id}/pause`), "Paused");
-  };
-
-  const setSpeed = (s) => act(() => api.post(`/campaigns/${id}/speed`, { speed: s }), `Speed ${s}x`, true);
-
-  const instant = () => act(() => api.post(`/campaigns/${id}/instant`), "Campaign complete");
 
   const download = async () => {
     const res = await api.get(`/campaigns/${id}/report`, { responseType: "blob" });
@@ -111,7 +75,6 @@ export default function Report() {
               <button onClick={() => nav("/")} style={{ background: "none", border: "none", color: "var(--muted)", cursor: "pointer", fontSize: 18 }}>←</button>
               <h2 style={{ fontSize: 20, fontWeight: 700 }}>{data.name}</h2>
               <StatusBadge status={data.status} />
-              {data.paused && <span style={{ fontSize: 11, color: "var(--warn)", background: "rgba(245,158,11,.1)", padding: "3px 8px", borderRadius: 20 }}>⏸ Paused</span>}
               {data.mode === "real" && <span style={{ fontSize: 11, color: "var(--success)", background: "rgba(16,185,129,.1)", padding: "3px 8px", borderRadius: 20 }}>🔴 Real Calls</span>}
               {data.mode === "simulation" && <span style={{ fontSize: 11, color: "var(--warn)", background: "rgba(245,158,11,.1)", padding: "3px 8px", borderRadius: 20 }}>🟡 Simulation</span>}
             </div>
@@ -120,46 +83,25 @@ export default function Report() {
               {data.completedAt && ` · Completed ${new Date(data.completedAt).toLocaleString("en-IN")}`}
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {isLive && <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--success)" }}><span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--success)", display: "inline-block", animation: "pulse 1.5s infinite" }} />Live</div>}
+          <div style={{ display: "flex", gap: 8 }}>
+            {isLive && <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--success)" }}><span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--success)", display: "inline-block", animation: "pulse 1.5s infinite" }} />Live updating</div>}
             <Btn variant="outline" onClick={download}>↓ Download CSV</Btn>
           </div>
         </div>
 
-        {/* Progress + live controls */}
+        {/* Progress Bar */}
         {isLive && (
           <Card style={{ marginBottom: 20 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>Dispatch Progress</span>
               <span style={{ fontSize: 14, color: "var(--accent)", fontWeight: 700 }}>{progress}%</span>
             </div>
-            <div style={{ background: "var(--bg3)", borderRadius: 8, height: 10, overflow: "hidden", display: "flex" }}>
-              <div style={{ width: `${stats.done ? (stats.answered / stats.total) * 100 : 0}%`, background: "var(--success)", height: "100%", transition: "width .5s ease" }} />
-              <div style={{ width: `${progress}%`, background: "linear-gradient(90deg, #3b82f6, #6366f1)", height: "100%", transition: "width .5s ease" }} />
+            <div style={{ background: "var(--bg3)", borderRadius: 8, height: 10, overflow: "hidden" }}>
+              <div style={{ width: `${progress}%`, background: "linear-gradient(90deg, #3b82f6, #6366f1)", height: "100%", borderRadius: 8, transition: "width .5s ease" }} />
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, fontSize: 12, color: "var(--muted)" }}>
               <span>{stats.done} processed</span>
               <span>{stats.initiated} pending</span>
-            </div>
-
-            {/* Controls */}
-            <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap", alignItems: "center" }}>
-              <Btn variant="outline" onClick={togglePause} disabled={!!busyAction} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                {data.paused ? <Play size={15} /> : <Pause size={15} />}
-                {data.paused ? "Resume" : "Pause"}
-              </Btn>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <Gauge size={15} style={{ color: "var(--muted)" }} />
-                {[1, 2, 4].map(s => (
-                  <button key={s} onClick={() => setSpeed(s)} disabled={!!busyAction}
-                    style={{ background: data.speed === s ? "var(--accent)" : "transparent", color: data.speed === s ? "#fff" : "var(--text2)", border: "1px solid var(--border)", padding: "5px 12px", borderRadius: "var(--radius-sm)", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
-                    {s}x
-                  </button>
-                ))}
-              </div>
-              <Btn onClick={instant} disabled={!!busyAction || data.mode === "real"} style={{ display: "flex", alignItems: "center", gap: 6, background: "transparent", border: "1px solid var(--warn)", color: "var(--warn)" }}>
-                <Zap size={15} /> Instant Complete
-              </Btn>
             </div>
           </Card>
         )}
@@ -171,8 +113,40 @@ export default function Report() {
           <StatCard label="Busy" value={stats.busy || 0} color="#f59e0b" />
           <StatCard label="No Answer" value={stats.no_answer || 0} color="#818cf8" />
           <StatCard label="Failed" value={stats.failed || 0} color="#ef4444" />
-          <StatCard label="Credits Billed" value={(data.creditsUsed ?? 0).toLocaleString("en-IN")} color="var(--accent)" sub="Only answered calls" />
+          <StatCard label="Credits Used" value={data.creditsUsed?.toLocaleString("en-IN")} color="var(--muted)" />
         </div>
+
+        {/* Sentiment stats */}
+        {(() => {
+          const logs = data.callLogs || [];
+          const pos  = logs.filter(l => l.sentiment === "positive").length;
+          const neg  = logs.filter(l => l.sentiment === "negative").length;
+          const neu  = logs.filter(l => l.sentiment === "neutral").length;
+          const norsp= logs.filter(l => l.sentiment === "no_response").length;
+          const total= logs.filter(l => l.sentiment).length;
+          if (total === 0) return null;
+          return (
+            <Card style={{ marginBottom: 20, background: "rgba(16,185,129,.04)", borderColor: "rgba(16,185,129,.2)" }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12, color: "var(--text2)" }}>Response Sentiment</div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10 }}>
+                {[
+                  { label: "👍 Positive", value: pos,   color: "#10b981", bg: "rgba(16,185,129,.1)" },
+                  { label: "👎 Negative", value: neg,   color: "#ef4444", bg: "rgba(239,68,68,.1)"  },
+                  { label: "😐 Neutral",  value: neu,   color: "#94a3b8", bg: "rgba(148,163,184,.1)"},
+                  { label: "🔇 No Response", value: norsp, color: "#64748b", bg: "rgba(100,116,139,.1)"},
+                ].map(s => (
+                  <div key={s.label} style={{ background: s.bg, borderRadius: 10, padding: "12px 14px" }}>
+                    <div style={{ fontSize: 11, color: s.color, fontWeight: 600, marginBottom: 4 }}>{s.label}</div>
+                    <div style={{ fontSize: 24, fontWeight: 800, color: s.color }}>{s.value}</div>
+                    <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                      {total ? Math.round(s.value / total * 100) : 0}% of answered
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          );
+        })()}
 
         {/* Charts */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
@@ -200,9 +174,9 @@ export default function Report() {
                 { name: "Failed",   value: stats.failed   || 0, fill: "#ef4444" },
                 { name: "Pending",  value: stats.initiated || 0, fill: "#475569" },
               ]} barCategoryGap="30%">
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                <XAxis dataKey="name" tick={{ fill: "var(--chart-axis)", fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: "var(--chart-axis)", fontSize: 11 }} axisLine={false} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.05)" />
+                <XAxis dataKey="name" tick={{ fill: "#64748b", fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: "#64748b", fontSize: 11 }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={{ background: "var(--bg2)", border: "1px solid var(--border)", borderRadius: 8 }} />
                 <Bar dataKey="value">
                   {[0,1,2,3,4].map(i => <Cell key={i} fill={["#10b981","#f59e0b","#818cf8","#ef4444","#475569"][i]} />)}
@@ -212,37 +186,64 @@ export default function Report() {
           </Card>
         </div>
 
-        {/* CDR terminal stream */}
+        {/* Call log sample */}
         <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 14, alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-            <h3 style={{ fontSize: 14, fontWeight: 600 }}>Live CDR Stream</h3>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>Phone numbers masked for privacy · last {data.callLogs?.length || 0} events</span>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 14, alignItems: "center" }}>
+            <h3 style={{ fontSize: 14, fontWeight: 600 }}>Call Log (last 100)</h3>
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>Phone numbers masked for privacy</span>
           </div>
-          <div ref={streamRef}
-            style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "12px 0", fontFamily: "'JetBrains Mono', Consolas, monospace", fontSize: 12.5, lineHeight: 1.9, maxHeight: 380, overflowY: "auto" }}>
-            {(data.callLogs || []).length === 0 ? (
-              <div style={{ padding: "8px 16px", color: "var(--muted)" }}>Initializing PRI / SIP telephony channels…</div>
-            ) : (
-              [...(data.callLogs || [])].reverse().map(log => {
-                const chip = SIP_CHIP[log.status] || SIP_CHIP.initiated;
-                return (
-                  <div key={log._id} style={{ display: "flex", gap: 10, padding: "0 16px", alignItems: "center" }}>
-                    <span style={{ color: "var(--muted)", flex: "0 0 auto", width: 30 }}>{log.phone?.slice(-2)}</span>
-                    <span style={{ color: "var(--text2)", flex: "0 0 auto" }}>{mask(log.phone)}</span>
-                    <span style={{ background: chip.bg, color: chip.color, fontSize: 10.5, fontWeight: 700, padding: "2px 8px", borderRadius: 20, flex: "0 0 auto" }}>{chip.label}</span>
-                    <span style={{ color: "var(--muted)", fontSize: 11 }}>{chip.code}</span>
-                    {log.retries > 0 && <span style={{ color: "var(--warn)", fontSize: 11, flex: "0 0 auto" }}>retry #{log.retries}</span>}
-                    <span style={{ color: "var(--muted)", fontSize: 11, marginLeft: "auto", flex: "0 0 auto" }}>
-                      {log.status === "answered" ? `${log.duration}s talk` : log.duration ? `${log.duration}s` : ""}
-                      {log.updatedAt ? ` · ${new Date(log.updatedAt).toLocaleTimeString("en-IN")}` : ""}
-                    </span>
-                  </div>
-                );
-              })
-            )}
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead>
+                <tr style={{ borderBottom: "1px solid var(--border)" }}>
+                  {["#","Phone","Status","Sentiment","Transcript","Duration","Called At"].map(h => (
+                    <th key={h} style={{ padding: "8px 12px", textAlign: "left", fontSize: 11, color: "var(--muted)", fontWeight: 600, textTransform: "uppercase" }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(data.callLogs || []).map((log, i) => {
+                  const sentMap = {
+                    positive:    { icon: "👍", color: "#10b981", label: "Positive" },
+                    negative:    { icon: "👎", color: "#ef4444", label: "Negative" },
+                    neutral:     { icon: "😐", color: "#94a3b8", label: "Neutral"  },
+                    no_response: { icon: "🔇", color: "#64748b", label: "—"        },
+                  };
+                  const sent = sentMap[log.sentiment] || null;
+                  return (
+                  <tr key={log._id} style={{ borderBottom: "1px solid rgba(255,255,255,.04)" }}>
+                    <td style={{ padding: "8px 12px", color: "var(--muted)" }}>{i + 1}</td>
+                    <td style={{ padding: "8px 12px", fontFamily: "monospace" }}>
+                      {log.phone?.replace(/(\d{2})\d+(\d{2})/, (_, a, b) => `${a}${"•".repeat(log.phone.length - 4)}${b}`)}
+                    </td>
+                    <td style={{ padding: "8px 12px" }}><StatusBadge status={log.status} /></td>
+                    <td style={{ padding: "8px 12px" }}>
+                      {sent ? (
+                        <span style={{ color: sent.color, fontSize: 12, fontWeight: 600 }}>
+                          {sent.icon} {sent.label}
+                        </span>
+                      ) : "—"}
+                    </td>
+                    <td style={{ padding: "8px 12px", fontSize: 12, color: "var(--text2)", maxWidth: 200 }}>
+                      <span title={log.transcript || ""} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>
+                        {log.transcript || "—"}
+                      </span>
+                    </td>
+                    <td style={{ padding: "8px 12px", color: "var(--muted)" }}>
+                      {log.duration ? `${log.duration}s` : "—"}
+                    </td>
+                    <td style={{ padding: "8px 12px", color: "var(--muted)", fontSize: 12 }}>
+                      {log.calledAt ? new Date(log.calledAt).toLocaleTimeString("en-IN") : "—"}
+                    </td>
+                  </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </Card>
       </div>
+      <style>{`@keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.4; } }`}</style>
     </div>
   );
 }

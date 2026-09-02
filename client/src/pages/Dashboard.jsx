@@ -104,7 +104,7 @@ export default function Dashboard() {
               <tbody>
                 {campaigns.map(c => (
                   <tr key={c._id} style={{ borderBottom: "1px solid var(--border)" }}
-                    onMouseEnter={e => e.currentTarget.style.background = "var(--hover)"}
+                    onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,.02)"}
                     onMouseLeave={e => e.currentTarget.style.background = ""}>
                     <td style={{ padding: "12px 16px" }}>
                       <div style={{ fontWeight: 600 }}>{c.name}</div>
