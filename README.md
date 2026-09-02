@@ -69,7 +69,7 @@ Visit **http://localhost:5173** → Register → you get 5,000 demo credits.
 7. Download the CSV report
 
 ---
-based 
+
 ## Enabling real Twilio calls
 
 ### Step 1 — Get a free Twilio trial account
