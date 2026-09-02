@@ -31,5 +31,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+# Local AI context working notes — never commit
+CONTEXT.md
+
 # Uploads (runtime)
 server/uploads/
