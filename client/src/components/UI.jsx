@@ -1,14 +1,11 @@
 import { useNavigate } from "react-router-dom";
-import { Sun, Moon } from "lucide-react";
-import { useTheme } from "../lib/theme";
 
 const s = {
-  nav: { background: "var(--nav-bg)", borderBottom: "1px solid var(--border)", padding: "0 24px", height: 56, display: "flex", alignItems: "center", justifyContent: "space-between", backdropFilter: "blur(12px)", position: "sticky", top: 0, zIndex: 50 },
+  nav: { background: "rgba(17,24,39,0.95)", borderBottom: "1px solid var(--border)", padding: "0 24px", height: 56, display: "flex", alignItems: "center", justifyContent: "space-between", backdropFilter: "blur(12px)", position: "sticky", top: 0, zIndex: 50 },
   logo: { display: "flex", alignItems: "center", gap: 8, fontWeight: 800, fontSize: 17, letterSpacing: "-0.5px" },
   accent: { color: "var(--accent)" },
   navRight: { display: "flex", alignItems: "center", gap: 12 },
   creditBadge: { background: "rgba(59,130,246,0.1)", border: "1px solid rgba(59,130,246,0.3)", color: "var(--accent)", padding: "4px 12px", borderRadius: 20, fontSize: 13, fontWeight: 600 },
-  iconBtn: { background: "transparent", border: "1px solid var(--border)", color: "var(--text2)", padding: "6px", borderRadius: "var(--radius-sm)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 0 },
   logoutBtn: { background: "transparent", border: "1px solid var(--border)", color: "var(--text2)", padding: "5px 14px", borderRadius: "var(--radius-sm)", cursor: "pointer", fontSize: 13 },
   card: { background: "var(--bg2)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 20 },
   statCard: { background: "var(--bg2)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "16px 20px" },
@@ -21,23 +18,13 @@ const s = {
   label: { display: "block", fontSize: 13, color: "var(--text2)", marginBottom: 6, fontWeight: 500 },
 };
 
-export const ThemeToggle = ({ size = 18 }) => {
-  const { theme, toggle } = useTheme();
-  return (
-    <button style={s.iconBtn} onClick={toggle} title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
-      {theme === "dark" ? <Sun size={size} /> : <Moon size={size} />}
-    </button>
-  );
-};
-
 export const Navbar = ({ user, onLogout }) => {
   const nav = useNavigate();
   return (
     <nav style={s.nav}>
-      <div style={{ ...s.logo, cursor: "pointer" }} onClick={() => nav("/")}>📣 Voice<span style={s.accent}>Blast</span></div>
+      <div style={s.logo}>📣 Voice<span style={s.accent}>Blast</span></div>
       <div style={s.navRight}>
         {user && <span style={s.creditBadge}>⚡ {user.creditBalance?.toLocaleString("en-IN") ?? "—"} credits</span>}
-        <ThemeToggle />
         <button style={{ ...s.btn, ...s.btnOutline }} onClick={onLogout}>Logout</button>
       </div>
     </nav>
