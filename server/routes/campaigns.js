@@ -3,7 +3,6 @@ const auth     = require("../middleware/auth");
 const Campaign = require("../models/Campaign");
 const User     = require("../models/User");
 const { launchCampaign } = require("../services/callingService");
-const { parse } = require("csv-parse/sync");
 
 // ── Sentiment classifier ──────────────────────────────────────────────────
 const POSITIVE_KEYWORDS = [
@@ -158,18 +157,35 @@ router.post("/", auth, async (req, res) => {
     if (!name || !audioUrl || !contacts)
       return res.status(400).json({ error: "name, audioUrl, and contacts are required" });
 
-    // Parse contacts — accept array or CSV string
+    function normalisePhone(raw) {
+      let p = String(raw).replace(/\D/g, "");
+      if (p.startsWith("91") && p.length === 12) p = p.slice(2);
+      if (p.length === 10 && /^[6-9]/.test(p)) return "+91" + p;
+      return null;
+    }
+
     let phones = [];
-    if (Array.isArray(contacts)) {
-      phones = contacts.map(p => p.trim()).filter(Boolean);
-    } else {
-      // Raw CSV or newline-separated
-      const lines = String(contacts).split(/[\n,]+/).map(l => l.trim()).filter(Boolean);
-      phones = lines;
+    const raw = Array.isArray(contacts)
+      ? contacts.map(String)
+      : String(contacts).split(/[\n,]+/);
+
+    const invalid = [];
+    for (const entry of raw) {
+      const trimmed = entry.trim();
+      if (!trimmed) continue;
+      const normalised = normalisePhone(trimmed);
+      if (normalised) phones.push(normalised);
+      else if (trimmed.length > 3) invalid.push(trimmed);
     }
 
     if (phones.length === 0)
-      return res.status(400).json({ error: "No valid phone numbers found" });
+      return res.status(400).json({
+        error: "No valid Indian mobile numbers found.",
+        invalid: invalid.slice(0, 5),
+      });
+
+    // Remove duplicates
+    phones = [...new Set(phones)];
 
     const user = await User.findById(req.user._id);
     if (user.creditBalance < phones.length)
