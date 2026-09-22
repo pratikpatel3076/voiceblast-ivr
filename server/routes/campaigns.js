@@ -75,6 +75,50 @@ router.post("/transcription/:campaignId/:logId", async (req, res) => {
   }
 });
 
+// ── MSG91 status webhook ───────────────────────────────────────────────────
+router.post("/msg91-webhook/:campaignId/:logId", async (req, res) => {
+  try {
+    const { status, duration } = req.body;
+
+    // MSG91 status values → our internal status
+    const statusMap = {
+      "ANSWER":    "answered",
+      "BUSY":      "busy",
+      "NOANSWER":  "no_answer",
+      "FAILED":    "failed",
+      "CANCEL":    "failed",
+      "CONGESTION":"failed",
+    };
+
+    const mapped   = statusMap[String(status).toUpperCase()] || "failed";
+    const dur      = parseInt(duration) || 0;
+
+    await Campaign.updateOne(
+      { _id: req.params.campaignId, "callLogs._id": req.params.logId },
+      { $set: {
+          "callLogs.$.status":    mapped,
+          "callLogs.$.duration":  dur,
+          "callLogs.$.updatedAt": new Date(),
+          "callLogs.$.sentiment": mapped !== "answered" ? "no_response" : undefined,
+      }}
+    );
+
+    const campaign = await Campaign.findById(req.params.campaignId);
+    if (campaign) {
+      const remaining = campaign.callLogs.filter(l => l.status === "initiated").length;
+      if (remaining === 0)
+        await Campaign.findByIdAndUpdate(req.params.campaignId, {
+          status: "completed",
+          completedAt: new Date(),
+        });
+    }
+    res.sendStatus(200);
+  } catch (e) {
+    console.error("MSG91 webhook error:", e.message);
+    res.sendStatus(500);
+  }
+});
+
 // ── Twilio status webhook ─────────────────────────────────────────────────
 router.post("/webhook/:campaignId/:logId", async (req, res) => {
   try {
