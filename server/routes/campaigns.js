@@ -1,8 +1,8 @@
 const router   = require("express").Router();
-const auth     = require("../middleware/auth");
 const Campaign = require("../models/Campaign");
 const User     = require("../models/User");
 const { launchCampaign } = require("../services/callingService");
+const { getAppUser } = require("../services/appUser");
 
 // ── Sentiment classifier ──────────────────────────────────────────────────
 const POSITIVE_KEYWORDS = [
@@ -150,7 +150,7 @@ router.post("/webhook/:campaignId/:logId", async (req, res) => {
 });
 
 // ── POST /api/campaigns — create + launch ─────────────────────────────────
-router.post("/", auth, async (req, res) => {
+router.post("/", async (req, res) => {
   try {
     const { name, audioUrl, audioFilename, contacts } = req.body;
     // contacts = array of phone strings OR raw CSV text
@@ -187,18 +187,18 @@ router.post("/", auth, async (req, res) => {
     // Remove duplicates
     phones = [...new Set(phones)];
 
-    const user = await User.findById(req.user._id);
+    const user = await getAppUser();
     if (user.creditBalance < phones.length)
       return res.status(400).json({ error: `Insufficient credits. Need ${phones.length}, have ${user.creditBalance}` });
 
     // Deduct credits
-    await User.findByIdAndUpdate(req.user._id, { $inc: { creditBalance: -phones.length } });
+    await User.findByIdAndUpdate(user._id, { $inc: { creditBalance: -phones.length } });
 
     // Build call log entries
     const callLogs = phones.map(phone => ({ phone, status: "initiated" }));
 
     const campaign = await Campaign.create({
-      userId: req.user._id,
+      userId: user._id,
       name,
       audioUrl,
       audioFilename: audioFilename || "audio.mp3",
@@ -221,9 +221,9 @@ router.post("/", auth, async (req, res) => {
 });
 
 // ── GET /api/campaigns — list user campaigns ──────────────────────────────
-router.get("/", auth, async (req, res) => {
+router.get("/", async (req, res) => {
   try {
-    const campaigns = await Campaign.find({ userId: req.user._id })
+    const campaigns = await Campaign.find()
       .sort({ createdAt: -1 })
       .select("-callLogs");
     res.json({ campaigns });
@@ -233,9 +233,9 @@ router.get("/", auth, async (req, res) => {
 });
 
 // ── GET /api/campaigns/:id — detail + live stats ──────────────────────────
-router.get("/:id", auth, async (req, res) => {
+router.get("/:id", async (req, res) => {
   try {
-    const campaign = await Campaign.findOne({ _id: req.params.id, userId: req.user._id });
+    const campaign = await Campaign.findById(req.params.id);
     if (!campaign) return res.status(404).json({ error: "Campaign not found" });
 
     // Return stats + last 100 call logs (avoid huge payload)
@@ -247,9 +247,9 @@ router.get("/:id", auth, async (req, res) => {
 });
 
 // ── GET /api/campaigns/:id/report — full CSV download ────────────────────
-router.get("/:id/report", auth, async (req, res) => {
+router.get("/:id/report", async (req, res) => {
   try {
-    const campaign = await Campaign.findOne({ _id: req.params.id, userId: req.user._id });
+    const campaign = await Campaign.findById(req.params.id);
     if (!campaign) return res.status(404).json({ error: "Campaign not found" });
 
     const rows = ["Phone,Status,Sentiment,Transcript,Duration(s),Called At"];
@@ -268,16 +268,18 @@ router.get("/:id/report", auth, async (req, res) => {
 });
 
 // ── DELETE /api/campaigns/:id — cancel ───────────────────────────────────
-router.delete("/:id", auth, async (req, res) => {
+router.delete("/:id", async (req, res) => {
   try {
-    const campaign = await Campaign.findOne({ _id: req.params.id, userId: req.user._id });
+    const campaign = await Campaign.findById(req.params.id);
     if (!campaign) return res.status(404).json({ error: "Not found" });
 
     const unprocessed = campaign.callLogs.filter(l => l.status === "initiated").length;
     await Campaign.findByIdAndUpdate(req.params.id, { status: "cancelled" });
     // Refund unused credits
-    if (unprocessed > 0)
-      await User.findByIdAndUpdate(req.user._id, { $inc: { creditBalance: unprocessed } });
+    if (unprocessed > 0) {
+      const user = await getAppUser();
+      await User.findByIdAndUpdate(user._id, { $inc: { creditBalance: unprocessed } });
+    }
 
     res.json({ refunded: unprocessed });
   } catch (e) {

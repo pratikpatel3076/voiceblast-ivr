@@ -10,16 +10,22 @@ const COLORS = { answered: "#10b981", busy: "#f59e0b", no_answer: "#818cf8", fai
 export default function Report() {
   const { id }  = useParams();
   const nav     = useNavigate();
-  const user    = JSON.parse(localStorage.getItem("user") || "{}");
+  const [user, setUser] = useState({});
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api.get("/credits/balance")
+      .then(({ data }) => setUser({ creditBalance: data.balance, creditExpiry: data.expiry, plan: data.plan }))
+      .catch(() => {});
+  }, []);
 
   const fetch = async (silent = false) => {
     try {
       const res = await api.get(`/campaigns/${id}`);
       setData(res.data.campaign);
       if (!silent) setLoading(false);
-    } catch (e) {
+    } catch {
       toast.error("Failed to load report");
       setLoading(false);
     }
@@ -65,7 +71,7 @@ export default function Report() {
 
   return (
     <div style={{ minHeight: "100vh" }}>
-      <Navbar user={user} onLogout={() => { localStorage.clear(); nav("/login"); }} />
+      <Navbar user={user} />
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px" }}>
 
         {/* Header */}

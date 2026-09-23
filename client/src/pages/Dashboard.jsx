@@ -12,21 +12,18 @@ const PLANS = {
 
 export default function Dashboard() {
   const nav = useNavigate();
-  const [user, setUser]           = useState(() => JSON.parse(localStorage.getItem("user") || "{}"));
+  const [user, setUser]           = useState({});
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading]     = useState(true);
 
-  const logout = () => {
-    localStorage.clear();
-    nav("/login");
-  };
-
   const fetchAll = useCallback(async () => {
     try {
-      const [meRes, campRes] = await Promise.all([api.get("/auth/me"), api.get("/campaigns")]);
-      const u = meRes.data.user;
-      setUser(u);
-      localStorage.setItem("user", JSON.stringify(u));
+      const [balanceRes, campRes] = await Promise.all([api.get("/credits/balance"), api.get("/campaigns")]);
+      setUser({
+        creditBalance: balanceRes.data.balance,
+        creditExpiry: balanceRes.data.expiry,
+        plan: balanceRes.data.plan,
+      });
       setCampaigns(campRes.data.campaigns);
     } catch { toast.error("Failed to load data"); }
     finally { setLoading(false); }
@@ -47,7 +44,6 @@ export default function Dashboard() {
       const { data } = await api.post("/credits/demo-topup", { plan });
       toast.success(`Added ${PLANS[plan].credits.toLocaleString("en-IN")} credits!`);
       setUser(u => ({ ...u, creditBalance: data.balance }));
-      localStorage.setItem("user", JSON.stringify({ ...user, creditBalance: data.balance }));
     } catch (e) { toast.error(e.response?.data?.error || "Failed"); }
   };
 
@@ -56,7 +52,7 @@ export default function Dashboard() {
 
   return (
     <div style={{ minHeight: "100vh" }}>
-      <Navbar user={user} onLogout={logout} />
+      <Navbar user={user} />
 
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px" }}>
         {/* Stats */}

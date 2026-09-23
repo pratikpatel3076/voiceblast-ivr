@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../lib/api";
@@ -6,7 +6,7 @@ import { Navbar, Card, Btn, Input } from "../components/UI";
 
 export default function NewCampaign() {
   const nav     = useNavigate();
-  const user    = JSON.parse(localStorage.getItem("user") || "{}");
+  const [user, setUser] = useState({});
   const fileRef = useRef();
 
   const [name, setName]         = useState("");
@@ -16,6 +16,12 @@ export default function NewCampaign() {
   const [uploading, setUploading] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [drag, setDrag]         = useState(false);
+
+  useEffect(() => {
+    api.get("/credits/balance")
+      .then(({ data }) => setUser({ creditBalance: data.balance, creditExpiry: data.expiry, plan: data.plan }))
+      .catch(() => toast.error("Failed to load credit balance"));
+  }, []);
 
   const phoneCount = contacts.split(/[\n,]+/).map(p => p.trim()).filter(p => p.length >= 7).length;
 
@@ -59,7 +65,7 @@ export default function NewCampaign() {
 
   return (
     <div style={{ minHeight: "100vh" }}>
-      <Navbar user={user} onLogout={() => { localStorage.clear(); nav("/login"); }} />
+      <Navbar user={user} />
       <div style={{ maxWidth: 720, margin: "0 auto", padding: "32px 20px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 28 }}>
           <button onClick={() => nav("/")} style={{ background: "none", border: "none", color: "var(--muted)", cursor: "pointer", fontSize: 20 }}>←</button>

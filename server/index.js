@@ -11,7 +11,6 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-app.use("/api/auth",      require("./routes/auth"));
 app.use("/api/credits",   require("./routes/credits"));
 app.use("/api/campaigns", require("./routes/campaigns"));
 app.use("/api/upload",    require("./routes/upload"));

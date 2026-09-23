@@ -28,7 +28,7 @@ const campaignSchema = new mongoose.Schema({
 
 // Virtual stats
 campaignSchema.virtual("stats").get(function () {
-  const logs = this.callLogs;
+  const logs = this.callLogs || [];
   const total = logs.length;
   const answered  = logs.filter(l => l.status === "answered").length;
   const busy      = logs.filter(l => l.status === "busy").length;

@@ -1,7 +1,7 @@
 # VoiceBlast IVR — Bulk Voice Call Panel
 
 ## What's built
-- Register / Login with JWT auth
+- Opens directly to the dashboard for a single owner
 - Credit balance system (5,000 free credits on signup)
 - Audio clip upload (MP3/WAV, max 15s)
 - Contact input (paste numbers or CSV)
@@ -35,7 +35,6 @@ cp .env.example .env
 Edit `.env`:
 ```
 MONGO_URI=mongodb://localhost:27017/voicepanel   # or your Atlas URI
-JWT_SECRET=any_random_string_here
 PORT=5000
 ```
 
@@ -54,7 +53,8 @@ npm run dev
 ```
 
 ### 5. Open the panel
-Visit **http://localhost:5173** → Register → you get 5,000 demo credits.
+Visit **http://localhost:5173**. The dashboard opens directly. On the first run,
+the application creates its single owner record with 5,000 demo credits.
 
 ---
 
@@ -126,20 +126,16 @@ bulk-voice-panel/
 │   │   ├── User.js               # User + credit balance
 │   │   └── Campaign.js           # Campaign + call logs
 │   ├── routes/
-│   │   ├── auth.js               # Register, login, /me
 │   │   ├── credits.js            # Balance, plans, demo topup
 │   │   ├── campaigns.js          # Create, list, detail, report, webhook
 │   │   └── upload.js             # Audio file upload
-│   ├── middleware/
-│   │   └── auth.js               # JWT verification
 │   ├── services/
+│   │   ├── appUser.js            # Persistent single-owner state
 │   │   └── callingService.js     # Simulation + Twilio dispatcher
 │   └── uploads/                  # Uploaded audio files (auto-created)
 └── client/
     └── src/
         ├── pages/
-        │   ├── Login.jsx
-        │   ├── Register.jsx
         │   ├── Dashboard.jsx      # Campaign list + credit top-up
         │   ├── NewCampaign.jsx    # Upload + launch
         │   └── Report.jsx        # Live charts + call log

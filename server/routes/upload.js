@@ -1,7 +1,6 @@
 const router = require("express").Router();
 const multer = require("multer");
 const path   = require("path");
-const auth   = require("../middleware/auth");
 
 const storage = multer.diskStorage({
   destination: path.join(__dirname, "../uploads"),
@@ -21,7 +20,7 @@ const upload = multer({
 });
 
 // POST /api/upload/audio
-router.post("/audio", auth, upload.single("audio"), (req, res) => {
+router.post("/audio", upload.single("audio"), (req, res) => {
   if (!req.file) return res.status(400).json({ error: "No file uploaded" });
   const url = `/uploads/${req.file.filename}`;
   res.json({ url, filename: req.file.originalname, size: req.file.size });

@@ -1,10 +1,7 @@
 const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema({
-  name:          { type: String, required: true },
-  email:         { type: String, required: true, unique: true, lowercase: true },
-  phone:         { type: String },
-  passwordHash:  { type: String, required: true },
+  name:          { type: String, default: "Owner" },
   creditBalance: { type: Number, default: 0 },
   creditExpiry:  { type: Date },
   plan:          { type: String, enum: ["starter","business","admin"], default: "starter" },
