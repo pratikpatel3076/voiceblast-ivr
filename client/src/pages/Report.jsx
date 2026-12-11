@@ -43,12 +43,13 @@ export default function Report() {
     return () => clearInterval(t);
   }, [status, load]);
 
-  const download = async () => {
+  const download = async (format) => {
+    const path = format === "xlsx" ? "report.xlsx" : "report";
     try {
-      const res = await api.get(`/campaigns/${id}/report`, { responseType: "blob" });
+      const res = await api.get(`/campaigns/${id}/${path}`, { responseType: "blob" });
       const url = window.URL.createObjectURL(res.data);
       const a   = document.createElement("a");
-      a.href = url; a.download = `${data.name}-report.csv`; a.click();
+      a.href = url; a.download = `${data.name}-report.${format}`; a.click();
       window.URL.revokeObjectURL(url);
     } catch { toast.error("Could not download the report"); }
   };
@@ -109,7 +110,8 @@ export default function Report() {
           <div style={{ display: "flex", gap: 8 }}>
             {isLive && <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--success)" }}><span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--success)", display: "inline-block", animation: "pulse 1.5s infinite" }} />Live updating</div>}
             {isLive && <Btn variant="outline" onClick={stop} disabled={stopping} style={{ color: "var(--danger)", borderColor: "rgba(239,68,68,.4)" }}>{stopping ? "Stopping…" : "■ Stop campaign"}</Btn>}
-            <Btn variant="outline" onClick={download}>↓ Download CSV</Btn>
+            <Btn variant="outline" onClick={() => download("xlsx")}>↓ Download Excel</Btn>
+            <Btn variant="outline" onClick={() => download("csv")}>↓ CSV</Btn>
           </div>
         </div>
 
