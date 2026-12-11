@@ -1,11 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import toast from "react-hot-toast";
 import api from "../lib/api";
 import { Navbar, StatCard, Card, Btn, StatusBadge } from "../components/UI";
 
-const COLORS = { answered: "#10b981", busy: "#f59e0b", no_answer: "#818cf8", failed: "#ef4444", initiated: "#475569" };
+const COLORS = { answered: "#10b981", busy: "#f59e0b", no_answer: "#818cf8", failed: "#ef4444", cancelled: "#64748b", initiated: "#475569" };
 
 export default function Report() {
   const { id }  = useParams();
@@ -13,40 +13,57 @@ export default function Report() {
   const [user, setUser] = useState({});
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [stopping, setStopping] = useState(false);
 
-  useEffect(() => {
+  const loadBalance = useCallback(() => {
     api.get("/credits/balance")
       .then(({ data }) => setUser({ creditBalance: data.balance, creditExpiry: data.expiry, plan: data.plan }))
       .catch(() => {});
   }, []);
+  useEffect(() => { loadBalance(); }, [loadBalance]);
 
-  const fetch = async (silent = false) => {
+  const load = useCallback(async (silent = false) => {
     try {
       const res = await api.get(`/campaigns/${id}`);
       setData(res.data.campaign);
-      if (!silent) setLoading(false);
-    } catch {
-      toast.error("Failed to load report");
+    } catch (e) {
+      if (!silent) toast.error(e.response?.data?.error || "Failed to load report");
+    } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
-  useEffect(() => { fetch(); }, [id]);
+  useEffect(() => { load(); }, [load]);
 
   // Poll while running
+  const status = data?.status;
   useEffect(() => {
-    if (!data) return;
-    if (data.status !== "running" && data.status !== "queued") return;
-    const t = setInterval(() => fetch(true), 2000);
+    if (status !== "running" && status !== "queued") return;
+    const t = setInterval(() => load(true), 2000);
     return () => clearInterval(t);
-  }, [data?.status]);
+  }, [status, load]);
 
-  const download = async () => {
-    const res = await api.get(`/campaigns/${id}/report`, { responseType: "blob" });
-    const url = window.URL.createObjectURL(res.data);
-    const a   = document.createElement("a");
-    a.href = url; a.download = `${data.name}-report.csv`; a.click();
-    window.URL.revokeObjectURL(url);
+  const download = async (format) => {
+    const path = format === "xlsx" ? "report.xlsx" : "report";
+    try {
+      const res = await api.get(`/campaigns/${id}/${path}`, { responseType: "blob" });
+      const url = window.URL.createObjectURL(res.data);
+      const a   = document.createElement("a");
+      a.href = url; a.download = `${data.name}-report.${format}`; a.click();
+      window.URL.revokeObjectURL(url);
+    } catch { toast.error("Could not download the report"); }
+  };
+
+  const stop = async () => {
+    if (!window.confirm("Stop this campaign? Numbers that haven't been called yet will be skipped and their credits refunded.")) return;
+    setStopping(true);
+    try {
+      const { data: r } = await api.delete(`/campaigns/${id}`);
+      toast.success(`Campaign stopped. ${r.refunded} credit${r.refunded === 1 ? "" : "s"} refunded.`);
+      load(true); loadBalance();
+    } catch (e) {
+      toast.error(e.response?.data?.error || "Could not stop the campaign");
+    } finally { setStopping(false); }
   };
 
   if (loading) return (
@@ -63,6 +80,7 @@ export default function Report() {
     { name: "Busy",      value: stats.busy      || 0, key: "busy" },
     { name: "No Answer", value: stats.no_answer || 0, key: "no_answer" },
     { name: "Failed",    value: stats.failed    || 0, key: "failed" },
+    { name: "Cancelled", value: stats.cancelled || 0, key: "cancelled" },
     { name: "Pending",   value: stats.initiated || 0, key: "initiated" },
   ].filter(d => d.value > 0);
 
@@ -91,7 +109,9 @@ export default function Report() {
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             {isLive && <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--success)" }}><span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--success)", display: "inline-block", animation: "pulse 1.5s infinite" }} />Live updating</div>}
-            <Btn variant="outline" onClick={download}>↓ Download CSV</Btn>
+            {isLive && <Btn variant="outline" onClick={stop} disabled={stopping} style={{ color: "var(--danger)", borderColor: "rgba(239,68,68,.4)" }}>{stopping ? "Stopping…" : "■ Stop campaign"}</Btn>}
+            <Btn variant="outline" onClick={() => download("xlsx")}>↓ Download Excel</Btn>
+            <Btn variant="outline" onClick={() => download("csv")}>↓ CSV</Btn>
           </div>
         </div>
 
@@ -124,12 +144,13 @@ export default function Report() {
 
         {/* Sentiment stats */}
         {(() => {
-          const logs = data.callLogs || [];
-          const pos  = logs.filter(l => l.sentiment === "positive").length;
-          const neg  = logs.filter(l => l.sentiment === "negative").length;
-          const neu  = logs.filter(l => l.sentiment === "neutral").length;
-          const norsp= logs.filter(l => l.sentiment === "no_response").length;
-          const total= logs.filter(l => l.sentiment).length;
+          // counts come from the server and cover every call, not just the last 100
+          const sc   = stats.sentiment || {};
+          const pos  = sc.positive || 0;
+          const neg  = sc.negative || 0;
+          const neu  = sc.neutral || 0;
+          const norsp= sc.no_response || 0;
+          const total= pos + neg + neu + norsp;
           if (total === 0) return null;
           return (
             <Card style={{ marginBottom: 20, background: "rgba(16,185,129,.04)", borderColor: "rgba(16,185,129,.2)" }}>
@@ -145,7 +166,7 @@ export default function Report() {
                     <div style={{ fontSize: 11, color: s.color, fontWeight: 600, marginBottom: 4 }}>{s.label}</div>
                     <div style={{ fontSize: 24, fontWeight: 800, color: s.color }}>{s.value}</div>
                     <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                      {total ? Math.round(s.value / total * 100) : 0}% of answered
+                      {total ? Math.round(s.value / total * 100) : 0}% of finished calls
                     </div>
                   </div>
                 ))}
@@ -220,9 +241,12 @@ export default function Report() {
                   <tr key={log._id} style={{ borderBottom: "1px solid rgba(255,255,255,.04)" }}>
                     <td style={{ padding: "8px 12px", color: "var(--muted)" }}>{i + 1}</td>
                     <td style={{ padding: "8px 12px", fontFamily: "monospace" }}>
-                      {log.phone?.replace(/(\d{2})\d+(\d{2})/, (_, a, b) => `${a}${"•".repeat(log.phone.length - 4)}${b}`)}
+                      {log.phone?.replace(/^(\+?\d{4})\d+(\d{2})$/, "$1••••$2")}
                     </td>
-                    <td style={{ padding: "8px 12px" }}><StatusBadge status={log.status} /></td>
+                    <td style={{ padding: "8px 12px" }} title={log.error || ""}>
+                      <StatusBadge status={log.status} />
+                      {log.error && <div style={{ fontSize: 11, color: "var(--danger)", marginTop: 4, maxWidth: 220, whiteSpace: "normal" }}>{log.error}</div>}
+                    </td>
                     <td style={{ padding: "8px 12px" }}>
                       {sent ? (
                         <span style={{ color: sent.color, fontSize: 12, fontWeight: 600 }}>
@@ -234,6 +258,7 @@ export default function Report() {
                       <span title={log.transcript || ""} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>
                         {log.transcript || "—"}
                       </span>
+                      {log.recordingUrl && <a href={log.recordingUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: "var(--accent)" }}>▶ recording</a>}
                     </td>
                     <td style={{ padding: "8px 12px", color: "var(--muted)" }}>
                       {log.duration ? `${log.duration}s` : "—"}

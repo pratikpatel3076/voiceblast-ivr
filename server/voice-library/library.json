@@ -1,0 +1,68 @@
+[
+  {
+    "id": "warm-caring",
+    "title": "Warm & caring",
+    "tone": "Gentle check-in that asks if the student is okay and offers help.",
+    "language": "English",
+    "voice": "Microsoft Susan",
+    "engine": "sapi",
+    "duration": 25.0,
+    "file": "warm-caring.wav",
+    "text": "Hello! This is a call from your college. We've missed seeing you in class lately, and we just wanted to check that you're doing okay. If something is making it hard for you to attend, please know we're here to help. After the beep, please tell us briefly what's been keeping you away."
+  },
+  {
+    "id": "formal-official",
+    "title": "Formal & official",
+    "tone": "Office-style notice: attendance is below the required level.",
+    "language": "English",
+    "voice": "Microsoft George",
+    "engine": "sapi",
+    "duration": 18.3,
+    "file": "formal-official.wav",
+    "text": "Good day. This is an official call from your college. Our records show that your class attendance has fallen below the required level. Regular attendance is mandatory to remain eligible for examinations. After the beep, please state the reason for your absence."
+  },
+  {
+    "id": "firm-reminder",
+    "title": "Firm reminder",
+    "tone": "Serious and direct, mentions exam eligibility. For repeated absence.",
+    "language": "English",
+    "voice": "Microsoft George",
+    "engine": "sapi",
+    "duration": 22.6,
+    "file": "firm-reminder.wav",
+    "text": "This is an important reminder from your college. You have missed several classes, and this is now affecting your academic record. Please return to regular classes immediately. Continued absence may affect your eligibility for exams. After the beep, tell us why you have been absent."
+  },
+  {
+    "id": "motivational",
+    "title": "Motivational",
+    "tone": "Upbeat and encouraging: we believe in you, come back.",
+    "language": "English",
+    "voice": "Microsoft Zira Desktop",
+    "engine": "sapi",
+    "duration": 17.9,
+    "file": "motivational.wav",
+    "text": "Hi there! This is your college calling. Every class you attend brings you one step closer to your goals, and we truly believe in you. Your teachers and classmates are waiting to see you back. After the beep, tell us what's been holding you back, and we'll help you get back on track."
+  },
+  {
+    "id": "short-direct",
+    "title": "Short & direct",
+    "tone": "About 10 seconds. Straight to the question.",
+    "language": "English",
+    "voice": "Microsoft George",
+    "engine": "sapi",
+    "duration": 10.5,
+    "file": "short-direct.wav",
+    "text": "Hello, this is your college. You have not been attending classes regularly. After the beep, please tell us why you haven't been coming to college."
+  },
+  {
+    "id": "parent-guardian",
+    "title": "For parents (English)",
+    "tone": "Addressed to the parent or guardian; asks them to talk to their ward.",
+    "language": "English",
+    "voice": "Microsoft Hazel",
+    "engine": "sapi",
+    "duration": 27.7,
+    "file": "parent-guardian.wav",
+    "text": "Hello. This message is for the parent or guardian of the student. This is a call from your college. Your ward's attendance has dropped well below the required level, which may affect their studies and exam eligibility. Please speak with them about this. After the beep, you may leave a message for the college."
+  }
+]

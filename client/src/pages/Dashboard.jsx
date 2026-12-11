@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../lib/api";
-import { Navbar, StatCard, Btn, StatusBadge } from "../components/UI";
+import { Navbar, StatCard, Btn, StatusBadge, ModeBadge, CallingProblems } from "../components/UI";
 
 const PLANS = {
   starter:  { credits: 25000, price: 4500,  label: "Starter" },
@@ -15,6 +15,11 @@ export default function Dashboard() {
   const [user, setUser]           = useState({});
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading]     = useState(true);
+  const [config, setConfig]       = useState(null);
+
+  useEffect(() => {
+    api.get("/config").then(({ data }) => setConfig(data)).catch(() => {});
+  }, []);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -55,6 +60,8 @@ export default function Dashboard() {
       <Navbar user={user} />
 
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px" }}>
+        <div style={{ marginBottom: 16 }}><ModeBadge config={config} /></div>
+        <CallingProblems config={config} />
         {/* Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14, marginBottom: 28 }}>
           <StatCard label="Credit Balance" value={user.creditBalance?.toLocaleString("en-IN") ?? "—"} color="var(--accent)" sub="Available calls" />
@@ -66,8 +73,8 @@ export default function Dashboard() {
         {/* Actions */}
         <div style={{ display: "flex", gap: 10, marginBottom: 24, flexWrap: "wrap" }}>
           <Btn onClick={() => nav("/new")}>＋ New Campaign</Btn>
-          <div style={{ display: "flex", gap: 8 }}>
-            {Object.entries(PLANS).map(([key, p]) => (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {config?.allowDemoTopup !== false && Object.entries(PLANS).map(([key, p]) => (
               <button key={key} onClick={() => topup(key)} style={{ background: "rgba(99,102,241,.1)", border: "1px solid rgba(99,102,241,.3)", color: "#818cf8", padding: "8px 14px", borderRadius: "var(--radius-sm)", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
                 + {p.credits.toLocaleString("en-IN")} credits (demo)
               </button>

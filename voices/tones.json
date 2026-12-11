@@ -1,0 +1,194 @@
+{
+  "_help": "Each entry is one ready-made call message. Edit the text and run: .venv\\Scripts\\python voices\\generate_voices.py --college \"Your College Name\". A | marks a short pause. {college} / {college_hi} are replaced by the --college / --college-hi options. 'sapi' settings are for the Windows voices (prefer = voice names to try first; rate and pitch from -10 to 10); 'edge' settings are for the optional edge-tts engine.",
+  "messages": [
+    {
+      "id": "warm-caring",
+      "title": "Warm & caring",
+      "tone": "Gentle check-in that asks if the student is okay and offers help.",
+      "language": "en",
+      "text": "Hello! This is a call from {college}. | We've missed seeing you in class lately, and we just wanted to check that you're doing okay. | If something is making it hard for you to attend, please know we're here to help. | After the beep, please tell us briefly what's been keeping you away.",
+      "sapi": {
+        "gender": "female",
+        "prefer": [
+          "Heera",
+          "Susan"
+        ],
+        "rate": -1,
+        "pitch": 1
+      },
+      "edge": {
+        "voice": "en-IN-NeerjaNeural",
+        "rate": "-5%",
+        "pitch": "+0Hz"
+      }
+    },
+    {
+      "id": "formal-official",
+      "title": "Formal & official",
+      "tone": "Office-style notice: attendance is below the required level.",
+      "language": "en",
+      "text": "Good day. This is an official call from {college}. | Our records show that your class attendance has fallen below the required level. | Regular attendance is mandatory to remain eligible for examinations. | After the beep, please state the reason for your absence.",
+      "sapi": {
+        "gender": "male",
+        "prefer": [
+          "Ravi",
+          "George"
+        ],
+        "rate": 0,
+        "pitch": 0
+      },
+      "edge": {
+        "voice": "en-IN-PrabhatNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz"
+      }
+    },
+    {
+      "id": "firm-reminder",
+      "title": "Firm reminder",
+      "tone": "Serious and direct, mentions exam eligibility. For repeated absence.",
+      "language": "en",
+      "text": "This is an important reminder from {college}. | You have missed several classes, and this is now affecting your academic record. | Please return to regular classes immediately. | Continued absence may affect your eligibility for exams. | After the beep, tell us why you have been absent.",
+      "sapi": {
+        "gender": "male",
+        "prefer": [
+          "Ravi",
+          "George"
+        ],
+        "rate": -1,
+        "pitch": -2
+      },
+      "edge": {
+        "voice": "en-IN-PrabhatNeural",
+        "rate": "-5%",
+        "pitch": "-4Hz"
+      }
+    },
+    {
+      "id": "motivational",
+      "title": "Motivational",
+      "tone": "Upbeat and encouraging: we believe in you, come back.",
+      "language": "en",
+      "text": "Hi there! This is {college} calling. | Every class you attend brings you one step closer to your goals, and we truly believe in you. | Your teachers and classmates are waiting to see you back. | After the beep, tell us what's been holding you back, and we'll help you get back on track.",
+      "sapi": {
+        "gender": "female",
+        "prefer": [
+          "Heera",
+          "Zira"
+        ],
+        "rate": 1,
+        "pitch": 2
+      },
+      "edge": {
+        "voice": "en-IN-NeerjaNeural",
+        "rate": "+5%",
+        "pitch": "+5Hz"
+      }
+    },
+    {
+      "id": "short-direct",
+      "title": "Short & direct",
+      "tone": "About 10 seconds. Straight to the question.",
+      "language": "en",
+      "text": "Hello, this is {college}. | You have not been attending classes regularly. | After the beep, please tell us why you haven't been coming to college.",
+      "sapi": {
+        "gender": "male",
+        "prefer": [
+          "Ravi",
+          "George"
+        ],
+        "rate": 0,
+        "pitch": 0
+      },
+      "edge": {
+        "voice": "en-IN-PrabhatNeural",
+        "rate": "+0%",
+        "pitch": "+0Hz"
+      }
+    },
+    {
+      "id": "parent-guardian",
+      "title": "For parents (English)",
+      "tone": "Addressed to the parent or guardian; asks them to talk to their ward.",
+      "language": "en",
+      "text": "Hello. This message is for the parent or guardian of the student. | This is a call from {college}. | Your ward's attendance has dropped well below the required level, which may affect their studies and exam eligibility. | Please speak with them about this. | After the beep, you may leave a message for the college.",
+      "sapi": {
+        "gender": "female",
+        "prefer": [
+          "Heera",
+          "Hazel"
+        ],
+        "rate": -1,
+        "pitch": 0
+      },
+      "edge": {
+        "voice": "en-IN-NeerjaNeural",
+        "rate": "-5%",
+        "pitch": "+0Hz"
+      }
+    },
+    {
+      "id": "hindi-polite",
+      "title": "Hindi – polite",
+      "tone": "विनम्र हिंदी संदेश: पढ़ाई ज़रूरी है, हम मदद करेंगे।",
+      "language": "hi",
+      "text": "नमस्ते! यह कॉल {college_hi} से है। | हमने देखा है कि आप पिछले कुछ दिनों से कॉलेज नहीं आ रहे हैं। | आपकी पढ़ाई हमारे लिए बहुत ज़रूरी है, और अगर कोई परेशानी है तो हम मदद करना चाहते हैं। | बीप के बाद, कृपया संक्षेप में बताइए कि आप कॉलेज क्यों नहीं आ पा रहे हैं।",
+      "sapi": {
+        "gender": "female",
+        "prefer": [
+          "Kalpana",
+          "Swara"
+        ],
+        "rate": -1,
+        "pitch": 0
+      },
+      "edge": {
+        "voice": "hi-IN-SwaraNeural",
+        "rate": "-5%",
+        "pitch": "+0Hz"
+      }
+    },
+    {
+      "id": "hindi-parents",
+      "title": "Hindi – for parents",
+      "tone": "माता-पिता/अभिभावक के लिए संदेश।",
+      "language": "hi",
+      "text": "नमस्ते। यह संदेश छात्र के माता-पिता या अभिभावक के लिए है। | यह कॉल {college_hi} से है। | आपके बच्चे की कॉलेज में उपस्थिति बहुत कम हो गई है, जिससे उसकी पढ़ाई और परीक्षा पर असर पड़ सकता है। | कृपया इस बारे में अपने बच्चे से बात करें। | बीप के बाद, आप कॉलेज के लिए अपना संदेश छोड़ सकते हैं।",
+      "sapi": {
+        "gender": "male",
+        "prefer": [
+          "Hemant",
+          "Madhur"
+        ],
+        "rate": -1,
+        "pitch": 0
+      },
+      "edge": {
+        "voice": "hi-IN-MadhurNeural",
+        "rate": "-5%",
+        "pitch": "+0Hz"
+      }
+    },
+    {
+      "id": "hinglish-friendly",
+      "title": "Hinglish – friendly",
+      "tone": "Casual, like a friendly class mentor.",
+      "language": "hi",
+      "text": "हाय! यह कॉल {college_hi} से है। | काफ़ी दिनों से आप क्लास में नहीं दिखे, सब ठीक तो है? | आपके टीचर्स और दोस्त, सब आपको मिस कर रहे हैं। | बीप के बाद बस इतना बता दीजिए कि आप कॉलेज क्यों नहीं आ पा रहे हैं।",
+      "sapi": {
+        "gender": "female",
+        "prefer": [
+          "Kalpana",
+          "Swara"
+        ],
+        "rate": 0,
+        "pitch": 1
+      },
+      "edge": {
+        "voice": "hi-IN-SwaraNeural",
+        "rate": "+0%",
+        "pitch": "+2Hz"
+      }
+    }
+  ]
+}
