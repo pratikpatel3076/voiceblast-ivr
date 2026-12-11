@@ -1,0 +1,13 @@
+{
+  "name": "voiceblast-ivr",
+  "private": true,
+  "description": "Bulk voice-call panel: React client served by the Express server in production",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm ci --include=dev --prefix client && npm run build --prefix client && npm ci --omit=dev --prefix server",
+    "start": "node server/index.js",
+    "test": "npm test --prefix server"
+  }
+}

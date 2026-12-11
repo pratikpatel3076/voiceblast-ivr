@@ -29,3 +29,9 @@ project-structure.txt
 code-dump.txt
 __pycache__/
 *.pyc
+# Python virtual environment
+.venv/
+
+# Test scratch files
+server/test/.tmp-uploads/
+
