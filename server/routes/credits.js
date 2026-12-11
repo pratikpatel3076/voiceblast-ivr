@@ -1,5 +1,6 @@
 const router = require("express").Router();
 const User   = require("../models/User");
+const config = require("../config");
 const { getAppUser } = require("../services/appUser");
 
 const PLANS = {
@@ -25,9 +26,11 @@ router.get("/balance", async (req, res) => {
 // GET /api/credits/plans
 router.get("/plans", (req, res) => res.json(PLANS));
 
-// POST /api/credits/demo-topup  — adds free demo credits without Razorpay
+// POST /api/credits/demo-topup: adds free demo credits without Razorpay.
+// Turn off with ALLOW_DEMO_TOPUP=false once credits mean real money.
 router.post("/demo-topup", async (req, res) => {
   try {
+    if (!config.allowDemoTopup) return res.status(403).json({ error: "Demo top-ups are switched off on this server." });
     const { plan } = req.body;
     const p = PLANS[plan];
     if (!p) return res.status(400).json({ error: "Invalid plan" });
@@ -37,7 +40,7 @@ router.post("/demo-topup", async (req, res) => {
     const user = await User.findByIdAndUpdate(
       appUser._id,
       { $inc: { creditBalance: p.credits }, creditExpiry: expiry, plan },
-      { new: true }
+      { returnDocument: "after" }
     );
     res.json({ balance: user.creditBalance, expiry: user.creditExpiry, added: p.credits });
   } catch (e) {

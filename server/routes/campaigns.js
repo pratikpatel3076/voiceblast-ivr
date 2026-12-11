@@ -1,244 +1,135 @@
+// Protected campaign routes (mounted behind requireAdmin).
+// The public Twilio routes live in telephony.js.
+const fs       = require("fs");
+const path     = require("path");
+const mongoose = require("mongoose");
 const router   = require("express").Router();
 const Campaign = require("../models/Campaign");
 const User     = require("../models/User");
-const { launchCampaign } = require("../services/callingService");
+const config   = require("../config");
+const { launchCampaign, maskPhone } = require("../services/callingService");
 const { getAppUser } = require("../services/appUser");
 
-// ── Sentiment classifier ──────────────────────────────────────────────────
-const POSITIVE_KEYWORDS = [
-  "yes","haan","ha","interested","interest","theek","okay","ok","sure",
-  "bilkul","chahiye","batao","details","send","call back","callback","zaroor",
-  "accha","bolo","sunna","sunraha","sunrahi","agree","approved","good"
-];
-const NEGATIVE_KEYWORDS = [
-  "no","nahi","na","nope","not interested","remove","stop","don't call",
-  "mat karo","band karo","busy","later","baad mein","nahi chahiye",
-  "disturb","spam","block","wrong number","galat"
-];
-
-function classifySentiment(transcript) {
-  if (!transcript) return "no_response";
-  const t = transcript.toLowerCase();
-  const posScore = POSITIVE_KEYWORDS.filter(k => t.includes(k)).length;
-  const negScore = NEGATIVE_KEYWORDS.filter(k => t.includes(k)).length;
-  if (posScore === 0 && negScore === 0) return "neutral";
-  if (negScore > posScore) return "negative";
-  if (posScore > negScore) return "positive";
-  return "neutral";
+// Indian mobile numbers → +91XXXXXXXXXX (null if not a valid mobile)
+function normalisePhone(raw) {
+  let p = String(raw).replace(/\D/g, "");
+  if (p.length === 12 && p.startsWith("91")) p = p.slice(2);
+  else if (p.length === 11 && p.startsWith("0")) p = p.slice(1);
+  if (p.length === 10 && /^[6-9]/.test(p)) return "+91" + p;
+  return null;
 }
 
-// ── TwiML endpoint — plays audio THEN records response ────────────────────
-router.get("/twiml", (req, res) => {
-  const audio      = req.query.audio      || "";
-  const campaignId = req.query.campaignId || "";
-  const logId      = req.query.logId      || "";
-  const base       = process.env.SERVER_URL || "http://localhost:5000";
+// The campaign audio must be a file this server can serve to Twilio:
+// an upload (/uploads/…) or a ready-made voice (/voices/…).
+function resolveAudio(audioUrl) {
+  const m = /^\/(uploads|voices)\/([A-Za-z0-9._-]+)$/.exec(String(audioUrl || ""));
+  if (!m) return null;
+  const dir = m[1] === "uploads" ? config.uploadDir : config.voiceLibraryDir;
+  const file = path.join(dir, m[2]);
+  return fs.existsSync(file) ? file : null;
+}
 
-  res.type("text/xml").send(`<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Play>${audio}</Play>
-  <Record maxLength="10"
-          playBeep="false"
-          transcribe="true"
-          transcribeCallback="${base}/api/campaigns/transcription/${campaignId}/${logId}"
-          action="${base}/api/campaigns/recorded/${campaignId}/${logId}" />
-</Response>`);
-});
+function validId(req, res) {
+  if (mongoose.isValidObjectId(req.params.id)) return true;
+  res.status(404).json({ error: "Campaign not found" });
+  return false;
+}
 
-// ── Recording action webhook (fires immediately when recording ends) ───────
-router.post("/recorded/:campaignId/:logId", async (req, res) => {
-  // Twilio sends RecordingUrl here — we just acknowledge
-  // Actual transcript arrives separately at /transcription
-  res.type("text/xml").send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
-});
-
-// ── Transcription webhook (fires ~30–60s after call ends) ─────────────────
-router.post("/transcription/:campaignId/:logId", async (req, res) => {
-  try {
-    const { TranscriptionText, RecordingUrl } = req.body;
-    const sentiment = classifySentiment(TranscriptionText);
-
-    await Campaign.updateOne(
-      { _id: req.params.campaignId, "callLogs._id": req.params.logId },
-      { $set: {
-          "callLogs.$.transcript":   TranscriptionText || "",
-          "callLogs.$.recordingUrl": RecordingUrl      || "",
-          "callLogs.$.sentiment":    sentiment,
-          "callLogs.$.updatedAt":    new Date(),
-      }}
-    );
-    res.sendStatus(200);
-  } catch (e) {
-    console.error("Transcription webhook error:", e.message);
-    res.sendStatus(500);
-  }
-});
-
-// ── MSG91 status webhook ───────────────────────────────────────────────────
-router.post("/msg91-webhook/:campaignId/:logId", async (req, res) => {
-  try {
-    const { status, duration } = req.body;
-
-    // MSG91 status values → our internal status
-    const statusMap = {
-      "ANSWER":    "answered",
-      "BUSY":      "busy",
-      "NOANSWER":  "no_answer",
-      "FAILED":    "failed",
-      "CANCEL":    "failed",
-      "CONGESTION":"failed",
-    };
-
-    const mapped   = statusMap[String(status).toUpperCase()] || "failed";
-    const dur      = parseInt(duration) || 0;
-
-    await Campaign.updateOne(
-      { _id: req.params.campaignId, "callLogs._id": req.params.logId },
-      { $set: {
-          "callLogs.$.status":    mapped,
-          "callLogs.$.duration":  dur,
-          "callLogs.$.updatedAt": new Date(),
-          "callLogs.$.sentiment": mapped !== "answered" ? "no_response" : undefined,
-      }}
-    );
-
-    const campaign = await Campaign.findById(req.params.campaignId);
-    if (campaign) {
-      const remaining = campaign.callLogs.filter(l => l.status === "initiated").length;
-      if (remaining === 0)
-        await Campaign.findByIdAndUpdate(req.params.campaignId, {
-          status: "completed",
-          completedAt: new Date(),
-        });
-    }
-    res.sendStatus(200);
-  } catch (e) {
-    console.error("MSG91 webhook error:", e.message);
-    res.sendStatus(500);
-  }
-});
-
-// ── Twilio status webhook ─────────────────────────────────────────────────
-router.post("/webhook/:campaignId/:logId", async (req, res) => {
-  try {
-    const { CallStatus, CallDuration } = req.body;
-    const statusMap = {
-      completed:   "answered",
-      busy:        "busy",
-      "no-answer": "no_answer",
-      failed:      "failed",
-      canceled:    "failed",
-    };
-    const status   = statusMap[CallStatus] || "failed";
-    const duration = parseInt(CallDuration) || 0;
-
-    await Campaign.updateOne(
-      { _id: req.params.campaignId, "callLogs._id": req.params.logId },
-      { $set: { "callLogs.$.status": status, "callLogs.$.duration": duration, "callLogs.$.updatedAt": new Date() } }
-    );
-
-    const campaign = await Campaign.findById(req.params.campaignId);
-    if (campaign) {
-      const remaining = campaign.callLogs.filter(l => l.status === "initiated").length;
-      if (remaining === 0)
-        await Campaign.findByIdAndUpdate(req.params.campaignId, { status: "completed", completedAt: new Date() });
-    }
-    res.sendStatus(200);
-  } catch (e) {
-    res.sendStatus(500);
-  }
-});
-
-// ── POST /api/campaigns — create + launch ─────────────────────────────────
+// ── POST /api/campaigns: create + launch ─────────────────────────────────
 router.post("/", async (req, res) => {
   try {
-    const { name, audioUrl, audioFilename, contacts } = req.body;
-    // contacts = array of phone strings OR raw CSV text
+    const { audioUrl, audioFilename, contacts } = req.body;
+    const name = String(req.body.name || "").trim().slice(0, 100);
     if (!name || !audioUrl || !contacts)
       return res.status(400).json({ error: "name, audioUrl, and contacts are required" });
 
-    function normalisePhone(raw) {
-      let p = String(raw).replace(/\D/g, "");
-      if (p.startsWith("91") && p.length === 12) p = p.slice(2);
-      if (p.length === 10 && /^[6-9]/.test(p)) return "+91" + p;
-      return null;
-    }
+    if (!resolveAudio(audioUrl))
+      return res.status(400).json({ error: "The audio file was not found. Please upload it again or pick a ready-made voice." });
 
-    let phones = [];
-    const raw = Array.isArray(contacts)
-      ? contacts.map(String)
-      : String(contacts).split(/[\n,]+/);
+    const calling = config.callingStatus();
+    if (!calling.ready)
+      return res.status(400).json({ error: `Real calling is switched on but not set up correctly: ${calling.problems.join(" ")}` });
 
+    const raw = Array.isArray(contacts) ? contacts.map(String) : String(contacts).split(/[\n,;]+/);
+    const valid = [];
     const invalid = [];
     for (const entry of raw) {
       const trimmed = entry.trim();
       if (!trimmed) continue;
       const normalised = normalisePhone(trimmed);
-      if (normalised) phones.push(normalised);
-      else if (trimmed.length > 3) invalid.push(trimmed);
+      if (normalised) valid.push(normalised);
+      else invalid.push(trimmed);
     }
+    const phones = [...new Set(valid)];
+    const duplicates = valid.length - phones.length;
 
     if (phones.length === 0)
-      return res.status(400).json({
-        error: "No valid Indian mobile numbers found.",
-        invalid: invalid.slice(0, 5),
+      return res.status(400).json({ error: "No valid Indian mobile numbers found.", invalid: invalid.slice(0, 5) });
+    if (phones.length > config.maxContactsPerCampaign)
+      return res.status(400).json({ error: `A campaign can have at most ${config.maxContactsPerCampaign} numbers. Split the list into smaller campaigns.` });
+
+    // Deduct credits atomically: the balance check and the deduction are one
+    // operation, so two launches at the same time can't overdraw.
+    const owner = await getAppUser();
+    const user = await User.findOneAndUpdate(
+      { _id: owner._id, creditBalance: { $gte: phones.length } },
+      { $inc: { creditBalance: -phones.length } },
+      { returnDocument: "after" }
+    );
+    if (!user)
+      return res.status(400).json({ error: `Insufficient credits. Need ${phones.length}, have ${owner.creditBalance}` });
+
+    let campaign;
+    try {
+      campaign = await Campaign.create({
+        userId: user._id,
+        name,
+        audioUrl,
+        audioFilename: String(audioFilename || "audio").slice(0, 200),
+        totalContacts: phones.length,
+        creditsUsed:   phones.length,
+        callLogs:      phones.map(phone => ({ phone, status: "initiated" })),
       });
+    } catch (err) {
+      await User.updateOne({ _id: user._id }, { $inc: { creditBalance: phones.length } });  // refund
+      throw err;
+    }
 
-    // Remove duplicates
-    phones = [...new Set(phones)];
+    try {
+      await launchCampaign(campaign._id);
+    } catch (err) {
+      await Campaign.updateOne({ _id: campaign._id }, { status: "cancelled" });
+      await User.updateOne({ _id: user._id }, { $inc: { creditBalance: phones.length } });
+      return res.status(400).json({ error: err.message });
+    }
 
-    const user = await getAppUser();
-    if (user.creditBalance < phones.length)
-      return res.status(400).json({ error: `Insufficient credits. Need ${phones.length}, have ${user.creditBalance}` });
-
-    // Deduct credits
-    await User.findByIdAndUpdate(user._id, { $inc: { creditBalance: -phones.length } });
-
-    // Build call log entries
-    const callLogs = phones.map(phone => ({ phone, status: "initiated" }));
-
-    const campaign = await Campaign.create({
-      userId: user._id,
-      name,
-      audioUrl,
-      audioFilename: audioFilename || "audio.mp3",
-      totalContacts: phones.length,
-      creditsUsed:   phones.length,
-      callLogs,
+    res.status(201).json({
+      campaign: { _id: campaign._id, name, totalContacts: phones.length, status: "running", mode: calling.mode },
+      skipped: { invalid: invalid.length, duplicates },
     });
-
-    // Fire launch (non-blocking)
-    const audioPublicUrl = audioUrl.startsWith("http")
-      ? audioUrl
-      : `${process.env.SERVER_URL || "http://localhost:5000"}${audioUrl}`;
-
-    launchCampaign(campaign._id.toString(), audioPublicUrl).catch(console.error);
-
-    res.status(201).json({ campaign: { _id: campaign._id, name, totalContacts: phones.length, status: "running" } });
   } catch (e) {
+    console.error("Create campaign error:", e);
     res.status(500).json({ error: e.message });
   }
 });
 
-// ── GET /api/campaigns — list user campaigns ──────────────────────────────
+// ── GET /api/campaigns: list ──────────────────────────────────────────────
 router.get("/", async (req, res) => {
   try {
-    const campaigns = await Campaign.find()
-      .sort({ createdAt: -1 })
-      .select("-callLogs");
+    const campaigns = await Campaign.find().sort({ createdAt: -1 }).select("-callLogs");
     res.json({ campaigns });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
 
-// ── GET /api/campaigns/:id — detail + live stats ──────────────────────────
+// ── GET /api/campaigns/:id: detail + live stats ──────────────────────────
 router.get("/:id", async (req, res) => {
+  if (!validId(req, res)) return;
   try {
     const campaign = await Campaign.findById(req.params.id);
     if (!campaign) return res.status(404).json({ error: "Campaign not found" });
-
-    // Return stats + last 100 call logs (avoid huge payload)
+    // stats cover every call; only the latest 100 logs are sent to keep it light
     const recent = campaign.callLogs.slice(-100);
     res.json({ campaign: { ...campaign.toJSON(), callLogs: recent } });
   } catch (e) {
@@ -246,45 +137,74 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// ── GET /api/campaigns/:id/report — full CSV download ────────────────────
+// ── GET /api/campaigns/:id/report: full CSV download ────────────────────
+const csvCell = (v) => {
+  let s = v === null || v === undefined ? "" : String(v).replace(/\r?\n/g, " ");
+  if (/^[=+\-@\t]/.test(s)) s = `'${s}`;          // stop Excel treating it as a formula
+  return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
 router.get("/:id/report", async (req, res) => {
+  if (!validId(req, res)) return;
   try {
     const campaign = await Campaign.findById(req.params.id);
     if (!campaign) return res.status(404).json({ error: "Campaign not found" });
 
-    const rows = ["Phone,Status,Sentiment,Transcript,Duration(s),Called At"];
+    const rows = [["Phone", "Status", "Sentiment", "Transcript", "Duration(s)", "Called At", "Error", "Recording"].join(",")];
     for (const log of campaign.callLogs) {
-      const masked     = log.phone.replace(/(\d{2})\d{6}(\d{2})/, "$1XXXXXX$2");
-      const transcript = (log.transcript || "").replace(/,/g, ";").replace(/\n/g, " ");
-      rows.push(`${masked},${log.status},${log.sentiment || ""},${transcript},${log.duration},${log.calledAt?.toISOString() || ""}`);
+      rows.push([
+        maskPhone(log.phone), log.status, log.sentiment || "", log.transcript || "",
+        log.duration, log.calledAt ? log.calledAt.toISOString() : "", log.error || "", log.recordingUrl || "",
+      ].map(csvCell).join(","));
     }
 
-    res.setHeader("Content-Type", "text/csv");
-    res.setHeader("Content-Disposition", `attachment; filename="${campaign.name}-report.csv"`);
-    res.send(rows.join("\n"));
+    // Header values must be ASCII; non-English names go in filename*.
+    const asciiName = campaign.name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition",
+      `attachment; filename="${asciiName}-report.csv"; filename*=UTF-8''${encodeURIComponent(`${campaign.name}-report.csv`)}`);
+    res.send("\uFEFF" + rows.join("\r\n"));  // BOM so Excel reads Hindi text correctly
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
 
-// ── DELETE /api/campaigns/:id — cancel ───────────────────────────────────
+// ── DELETE /api/campaigns/:id: stop a running campaign ──────────────────
 router.delete("/:id", async (req, res) => {
+  if (!validId(req, res)) return;
   try {
-    const campaign = await Campaign.findById(req.params.id);
-    if (!campaign) return res.status(404).json({ error: "Not found" });
-
-    const unprocessed = campaign.callLogs.filter(l => l.status === "initiated").length;
-    await Campaign.findByIdAndUpdate(req.params.id, { status: "cancelled" });
-    // Refund unused credits
-    if (unprocessed > 0) {
-      const user = await getAppUser();
-      await User.findByIdAndUpdate(user._id, { $inc: { creditBalance: unprocessed } });
+    // Only a running/queued campaign can be stopped, and only once,
+    // so the refund can't be paid twice.
+    const campaign = await Campaign.findOneAndUpdate(
+      { _id: req.params.id, status: { $in: ["running", "queued"] } },
+      { $set: { status: "cancelled", completedAt: new Date() } },
+      { returnDocument: "after" }
+    );
+    if (!campaign) {
+      const exists = await Campaign.exists({ _id: req.params.id });
+      return res.status(exists ? 400 : 404).json({ error: exists ? "This campaign has already finished." : "Not found" });
     }
 
-    res.json({ refunded: unprocessed });
+    // Refund only calls that were never dialled. Calls already handed to
+    // Twilio (twilioSid set) will still report their own status.
+    let refunded = 0;
+    for (const l of campaign.callLogs) {
+      if (l.status !== "initiated" || l.twilioSid) continue;
+      const r = await Campaign.updateOne(
+        { _id: campaign._id, callLogs: { $elemMatch: { _id: l._id, status: "initiated", twilioSid: { $exists: false } } } },
+        { $set: { "callLogs.$.status": "cancelled", "callLogs.$.updatedAt": new Date() } }
+      );
+      refunded += r.modifiedCount;   // a call the dialler reached first is not refunded
+    }
+    if (refunded > 0) {
+      const user = await getAppUser();
+      await User.updateOne({ _id: user._id }, { $inc: { creditBalance: refunded } });
+    }
+    res.json({ refunded });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
 
 module.exports = router;
+module.exports.normalisePhone = normalisePhone;
