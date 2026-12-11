@@ -113,6 +113,16 @@ test("simulation mode with a password", async (t) => {
   assert.match(csv.headers.get("content-disposition"), /filename\*=UTF-8''/);
   assert.match(await csv.text(), /Phone,Status,Sentiment/);
 
+  // Excel report: same Hindi name, valid workbook with one row per call
+  const xlsx = await api.get(`/api/campaigns/${campaign._id}/report.xlsx`);
+  assert.equal(xlsx.status, 200);
+  assert.match(xlsx.headers.get("content-type"), /spreadsheetml/);
+  assert.match(xlsx.headers.get("content-disposition"), /filename\*=UTF-8''/);
+  const book = new (require("exceljs").Workbook)();
+  await book.xlsx.load(Buffer.from(await xlsx.arrayBuffer()));
+  assert.equal(book.getWorksheet("Call report").actualRowCount, 1 + 3);
+  assert.equal((await api.get("/api/campaigns/not-an-id/report.xlsx")).status, 404);
+
   assert.equal((await api.del(`/api/campaigns/${campaign._id}`)).status, 400, "finished campaign can't be cancelled");
   assert.equal((await api.get("/api/campaigns/not-an-id")).status, 404);
 

@@ -9,6 +9,7 @@ const User     = require("../models/User");
 const config   = require("../config");
 const { launchCampaign, maskPhone } = require("../services/callingService");
 const { getAppUser } = require("../services/appUser");
+const { buildCampaignWorkbook, safeFilename } = require("../services/reportService");
 
 // Indian mobile numbers → +91XXXXXXXXXX (null if not a valid mobile)
 function normalisePhone(raw) {
@@ -164,6 +165,24 @@ router.get("/:id/report", async (req, res) => {
     res.setHeader("Content-Disposition",
       `attachment; filename="${asciiName}-report.csv"; filename*=UTF-8''${encodeURIComponent(`${campaign.name}-report.csv`)}`);
     res.send("\uFEFF" + rows.join("\r\n"));  // BOM so Excel reads Hindi text correctly
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── GET /api/campaigns/:id/report.xlsx: formatted Excel download ────────
+router.get("/:id/report.xlsx", async (req, res) => {
+  if (!validId(req, res)) return;
+  try {
+    const campaign = await Campaign.findById(req.params.id);
+    if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+
+    const buffer = await buildCampaignWorkbook(campaign);
+    const asciiName = safeFilename(campaign.name);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition",
+      `attachment; filename="${asciiName}-report.xlsx"; filename*=UTF-8''${encodeURIComponent(`${campaign.name}-report.xlsx`)}`);
+    res.send(buffer);
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
