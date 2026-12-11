@@ -1,3 +1,5 @@
+import { getToken, clearToken } from "../lib/api";
+
 const s = {
   nav: { background: "rgba(17,24,39,0.95)", borderBottom: "1px solid var(--border)", padding: "0 24px", height: 56, display: "flex", alignItems: "center", justifyContent: "space-between", backdropFilter: "blur(12px)", position: "sticky", top: 0, zIndex: 50 },
   logo: { display: "flex", alignItems: "center", gap: 8, fontWeight: 800, fontSize: 17, letterSpacing: "-0.5px" },
@@ -16,13 +18,43 @@ const s = {
 };
 
 export const Navbar = ({ user }) => {
+  const loggedIn = !!getToken();
+  const logout = () => { clearToken(); window.location.assign("/login"); };
   return (
     <nav style={s.nav}>
       <div style={s.logo}>📣 Voice<span style={s.accent}>Blast</span></div>
       <div style={s.navRight}>
         {user && <span style={s.creditBadge}>⚡ {user.creditBalance?.toLocaleString("en-IN") ?? "—"} credits</span>}
+        {loggedIn && (
+          <button onClick={logout} style={{ background: "none", border: "1px solid var(--border)", color: "var(--text2)", padding: "4px 10px", borderRadius: 20, fontSize: 12, cursor: "pointer" }}>
+            Log out
+          </button>
+        )}
       </div>
     </nav>
+  );
+};
+
+// Shows whether calls are real or simulated, and why real calling is blocked.
+export const ModeBadge = ({ config, compact = false }) => {
+  if (!config) return null;
+  const pill = { fontSize: 12, padding: "3px 10px", borderRadius: 20, whiteSpace: "nowrap", display: "inline-block" };
+  if (config.callMode === "simulation")
+    return <span style={{ ...pill, color: "var(--warn)", background: "rgba(245,158,11,.1)" }}>🟡 Simulation{compact ? "" : ": no phones will ring"}</span>;
+  if (!config.callingReady)
+    return <span style={{ ...pill, color: "var(--danger)", background: "rgba(239,68,68,.1)" }}>⚠ {compact ? "Not ready" : "Real calling not ready"}</span>;
+  return <span style={{ ...pill, color: "var(--success)", background: "rgba(16,185,129,.1)" }}>🔴 Real calls{compact ? "" : ` (${config.provider})`}</span>;
+};
+
+export const CallingProblems = ({ config }) => {
+  if (!config || config.callingReady || !config.callingProblems?.length) return null;
+  return (
+    <div style={{ background: "rgba(239,68,68,.08)", border: "1px solid rgba(239,68,68,.3)", borderRadius: "var(--radius)", padding: "14px 18px", marginBottom: 20, fontSize: 13 }}>
+      <div style={{ fontWeight: 700, color: "var(--danger)", marginBottom: 6 }}>Real calling is switched on but can't start yet. Fix these in the server settings:</div>
+      <ul style={{ paddingLeft: 18, color: "var(--text2)", lineHeight: 1.6 }}>
+        {config.callingProblems.map(p => <li key={p}>{p}</li>)}
+      </ul>
+    </div>
   );
 };
 
