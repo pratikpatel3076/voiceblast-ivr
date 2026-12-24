@@ -12,6 +12,7 @@ function fakeFactory() {
       if (opts.to.endsWith("99")) {
         throw Object.assign(new Error("The number +91… is unverified."), { code: 21219, status: 400 });
       }
+      if (process.env.FAKE_TWILIO_LOG) require("fs").appendFileSync(process.env.FAKE_TWILIO_LOG, `${opts.to}\n`);
       n += 1;
       return { sid: `CA${String(n).padStart(32, "0")}` };
     },

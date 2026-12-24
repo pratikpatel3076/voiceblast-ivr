@@ -152,6 +152,14 @@ async function runTwilio(campaignId) {
     const fresh = await Campaign.findById(campaignId).select("status");
     if (!fresh || fresh.status !== "running") break;
 
+    // Claim the number first: during a redeploy two servers dispatch the same
+    // campaign, and only one of them may place this call.
+    const claim = await Campaign.updateOne(
+      { _id: campaignId, callLogs: { $elemMatch: { _id: log._id, status: "initiated", claimedAt: { $exists: false } } } },
+      { $set: { "callLogs.$.claimedAt": new Date() } }
+    );
+    if (!claim.modifiedCount) continue;
+
     try {
       const call = await client.calls.create({
         to:   log.phone,
@@ -216,9 +224,14 @@ async function reconcileTwilioCalls() {
   const cutoff = Date.now() - 3 * 60 * 1000;
   const giveUp = Date.now() - 60 * 60 * 1000;
   const campaigns = await Campaign.find({ status: "running", mode: "real" })
-    .select("callLogs._id callLogs.status callLogs.twilioSid callLogs.calledAt");
+    .select("callLogs._id callLogs.status callLogs.twilioSid callLogs.calledAt callLogs.claimedAt");
   for (const c of campaigns) {
     for (const l of c.callLogs) {
+      if (l.status === "initiated" && !l.twilioSid && l.claimedAt && l.claimedAt.getTime() < giveUp) {
+        // the server stopped while placing this call; never redial it blindly
+        await setLog(c._id, l._id, { status: "failed", error: "The server restarted while this call was being placed.", sentiment: "no_response", updatedAt: new Date() });
+        continue;
+      }
       if (l.status !== "initiated" || !l.twilioSid || !l.calledAt || l.calledAt.getTime() > cutoff) continue;
       try {
         const call = await getTwilioClient().calls(l.twilioSid).fetch();

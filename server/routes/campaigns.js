@@ -14,6 +14,7 @@ const { buildCampaignWorkbook, safeFilename } = require("../services/reportServi
 // Indian mobile numbers → +91XXXXXXXXXX (null if not a valid mobile)
 function normalisePhone(raw) {
   let p = String(raw).replace(/\D/g, "");
+  if (String(raw).includes("+") && !(p.length === 12 && p.startsWith("91"))) return null;   // another country's number
   if (p.length === 12 && p.startsWith("91")) p = p.slice(2);
   else if (p.length === 11 && p.startsWith("0")) p = p.slice(1);
   if (p.length === 10 && /^[6-9]/.test(p)) return "+91" + p;
@@ -205,12 +206,12 @@ router.delete("/:id", async (req, res) => {
     }
 
     // Refund only calls that were never dialled. Calls already handed to
-    // Twilio (twilioSid set) will still report their own status.
+    // Twilio (claimedAt set) will still report their own status.
     let refunded = 0;
     for (const l of campaign.callLogs) {
-      if (l.status !== "initiated" || l.twilioSid) continue;
+      if (l.status !== "initiated" || l.claimedAt || l.twilioSid) continue;
       const r = await Campaign.updateOne(
-        { _id: campaign._id, callLogs: { $elemMatch: { _id: l._id, status: "initiated", twilioSid: { $exists: false } } } },
+        { _id: campaign._id, callLogs: { $elemMatch: { _id: l._id, status: "initiated", claimedAt: { $exists: false }, twilioSid: { $exists: false } } } },
         { $set: { "callLogs.$.status": "cancelled", "callLogs.$.updatedAt": new Date() } }
       );
       refunded += r.modifiedCount;   // a call the dialler reached first is not refunded

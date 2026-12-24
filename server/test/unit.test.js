@@ -61,3 +61,12 @@ test("phones: Indian mobile formats normalise to +91", () => {
   assert.equal(normalisePhone("5876543210"), null);    // not a mobile range
   assert.equal(normalisePhone("12345"), null);
 });
+
+test("phones: a foreign number is refused, not turned into an Indian one", async () => {
+  const client = await import("../../client/src/lib/phones.js");
+  for (const normalise of [normalisePhone, client.normalisePhone]) {
+    for (const foreign of ["+65 9123 4567", "+64 21 123 456", " +65-9123-4567", "+91 23456789"])
+      assert.equal(normalise(foreign), null, foreign);
+    assert.equal(normalise("+91 98765 43210"), "+919876543210");
+  }
+});

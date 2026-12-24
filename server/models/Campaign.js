@@ -5,6 +5,7 @@ const callLogSchema = new mongoose.Schema({
   // "cancelled" = never dialled because the campaign was stopped (credit refunded)
   status:     { type: String, enum: ["initiated","answered","busy","no_answer","failed","cancelled"], default: "initiated" },
   twilioSid:  { type: String },
+  claimedAt:  { type: Date },                    // set just before dialling, so a number is dialled only once
   error:      { type: String, default: null },   // why a call failed (shown in the report)
   duration:   { type: Number, default: 0 },
   calledAt:     { type: Date, default: Date.now },
